@@ -93,6 +93,7 @@ fun LampaWebViewScreen(
                     onOpenLampacSettings = { currentOnOpenLampacSettings() },
                     onOpenAdBlockSettings = { currentOnOpenAdBlockSettings() },
                     onOpenByeDpi = { currentOnOpenByeDpi() },
+                    onPlayerOpenChanged = { playerOpen.value = it }
                 ),
                 "AndroidJS"
             )
@@ -448,6 +449,7 @@ private class LampaAndroidBridge(
     private val onOpenLampacSettings: () -> Unit,
     private val onOpenAdBlockSettings: () -> Unit,
     private val onOpenByeDpi: () -> Unit,
+    private val onPlayerOpenChanged: (Boolean) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
