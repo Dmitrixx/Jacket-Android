@@ -384,7 +384,7 @@ function Keyboard(params = {}){
             // Provide an invisible focused input so Android remote keyboards and ADB clipboard
             // paste can deliver text into the active Lampa keyboard.
             if(navigator.userAgent.toLowerCase().indexOf('lampa-android') >= 0){
-                nativeTextInput = $('<input type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="lampa_android_text_input" />')
+                nativeTextInput = $('<input type="text" class="lampa-android-text-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="lampa_android_text_input" />')
                     .attr({
                         tabindex: '-1',
                         inputmode: 'none',

@@ -51,6 +51,18 @@ function keyCode(e){
 function keydownTrigger(e){
 	let keycode = keyCode(e)
 
+	// In the Android shell, text is entered through a focused hidden input while
+	// Lampa still owns the TV navigation keys. Do not swallow printable keys,
+	// Backspace, Space or clipboard shortcuts before WebView can deliver them.
+	let nativeTextInput = e.target && e.target.classList &&
+		e.target.classList.contains('lampa-android-text-input')
+	let lampaNavigationKeys = [4, 13, 27, 37, 38, 39, 40, 88, 461, 10009, 29443, 29460, 29461, 65376, 65385]
+	if(nativeTextInput && lampaNavigationKeys.indexOf(keycode) < 0){
+		listener.send('keydown',{code: keycode, enabled, event: e})
+		time = Date.now()
+		return
+	}
+
 	// Автоповтор при удержании: лишние нажатия пропускаем, но действие по умолчанию отменяем,
 	// иначе клавиша уходит в систему (Android WebView ищет фокус сам) и приложение «зависает», пока её не отпустить
 	if(time > Date.now() - 100){
