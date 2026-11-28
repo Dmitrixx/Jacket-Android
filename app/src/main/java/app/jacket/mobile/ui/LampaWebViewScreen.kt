@@ -21,13 +21,8 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,10 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.jacket.mobile.BuildConfig
 import app.jacket.mobile.adblock.AdBlockPolicy
@@ -68,7 +61,6 @@ fun LampaWebViewScreen(
 ) {
     val context = LocalContext.current
     val playerOpen = remember { mutableStateOf(false) }
-    val lampacStatus = remember { mutableStateOf("Lampac: ожидание подключения") }
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnOpenLampacSettings by rememberUpdatedState(onOpenLampacSettings)
     val currentOnOpenAdBlockSettings by rememberUpdatedState(onOpenAdBlockSettings)
@@ -101,8 +93,6 @@ fun LampaWebViewScreen(
                     onOpenLampacSettings = { currentOnOpenLampacSettings() },
                     onOpenAdBlockSettings = { currentOnOpenAdBlockSettings() },
                     onOpenByeDpi = { currentOnOpenByeDpi() },
-                    onPlayerOpenChanged = { playerOpen.value = it },
-                    onLampacStateChanged = { lampacStatus.value = it }
                 ),
                 "AndroidJS"
             )
@@ -188,19 +178,6 @@ fun LampaWebViewScreen(
             factory = { webView },
             modifier = Modifier.fillMaxSize(),
             update = { it.requestFocus() }
-        )
-        Text(
-            text = lampacStatus.value,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 10.dp, start = 12.dp)
-                .background(
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                    RoundedCornerShape(14.dp)
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.labelSmall
         )
     }
 }
@@ -471,8 +448,6 @@ private class LampaAndroidBridge(
     private val onOpenLampacSettings: () -> Unit,
     private val onOpenAdBlockSettings: () -> Unit,
     private val onOpenByeDpi: () -> Unit,
-    private val onPlayerOpenChanged: (Boolean) -> Unit,
-    private val onLampacStateChanged: (String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -482,17 +457,6 @@ private class LampaAndroidBridge(
     @JavascriptInterface
     fun setPlayerOpen(isOpen: Boolean) {
         mainHandler.post { onPlayerOpenChanged(isOpen) }
-    }
-
-    @JavascriptInterface
-    fun setLampacState(rawState: String?) {
-        val state = when (rawState) {
-            "connected" -> "Lampac: подключён"
-            "connecting" -> "Lampac: подключение…"
-            "unavailable" -> "Lampac: сервер не отвечает"
-            else -> "Lampac: ожидание подключения"
-        }
-        mainHandler.post { onLampacStateChanged(state) }
     }
 
     @JavascriptInterface

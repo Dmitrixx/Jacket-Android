@@ -41,6 +41,8 @@ function Keyboard(params = {}){
     let recognition
     let simple = Storage.field('keyboard_type') !== 'lampa'
     let input
+    let nativeTextInput
+    let nativeTextInputSyncing = false
     let last_value
     let height = window.innerHeight
     let mobile = Platform.screen('mobile') && params.textarea
@@ -271,7 +273,19 @@ function Keyboard(params = {}){
                 layout: layout,
 
                 onChange: (value)=>{
-                    this.listener.send('change', {value: value})
+                    let text = value == null ? '' : String(value)
+                    last_value = text
+
+                    if(nativeTextInput && !nativeTextInputSyncing && nativeTextInput.val() !== text){
+                        nativeTextInput.val(text)
+
+                        let element = nativeTextInput[0]
+                        if(element && typeof element.setSelectionRange === 'function'){
+                            element.setSelectionRange(text.length, text.length)
+                        }
+                    }
+
+                    this.listener.send('change', {value: text})
                 },
                 onKeyPress: (button)=>{
                     if(Date.now() - press < 100) return
@@ -366,6 +380,51 @@ function Keyboard(params = {}){
                 }
             })
 
+            // Lampa's TV keyboard is drawn with buttons and has no editable DOM field.
+            // Provide an invisible focused input so Android remote keyboards and ADB clipboard
+            // paste can deliver text into the active Lampa keyboard.
+            if(navigator.userAgent.toLowerCase().indexOf('lampa-android') >= 0){
+                nativeTextInput = $('<input type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="lampa_android_text_input" />')
+                    .attr({
+                        tabindex: '-1',
+                        inputmode: 'none',
+                        'aria-hidden': 'true'
+                    })
+                    .css({
+                        position: 'fixed',
+                        left: '0',
+                        top: '0',
+                        width: '1px',
+                        height: '1px',
+                        margin: 0,
+                        padding: 0,
+                        border: 0,
+                        outline: 0,
+                        opacity: 0,
+                        pointerEvents: 'none'
+                    })
+
+                nativeTextInput.on('input',()=>{
+                    let value = nativeTextInput.val() || ''
+                    if(value === last_value) return
+
+                    nativeTextInputSyncing = true
+                    try{
+                        _keyboard.setInput(value)
+                    }
+                    finally{
+                        nativeTextInputSyncing = false
+                    }
+
+                    if(last_value !== value){
+                        last_value = value
+                        this.listener.send('change', {value: value})
+                    }
+                })
+
+                $('.simple-keyboard').append(nativeTextInput)
+            }
+
             let lang = Storage.get('keyboard_default_lang', Storage.get('language','ru')) 
 
             _keyboard.setOptions({
@@ -458,8 +517,20 @@ function Keyboard(params = {}){
                 input[0].style.height = 'auto';
                 input[0].style.height = (input[0].scrollHeight) + 'px';
             }
-        } 
-        else _keyboard.setInput(value)
+        }
+        else {
+            _keyboard.setInput(value)
+
+            if(nativeTextInput){
+                let text = value == null ? '' : String(value)
+                nativeTextInput.val(text)
+
+                let element = nativeTextInput[0]
+                if(element && typeof element.setSelectionRange === 'function'){
+                    element.setSelectionRange(text.length, text.length)
+                }
+            }
+        }
 
         last_value = value
 
@@ -592,6 +663,19 @@ function Keyboard(params = {}){
         })
 
         Controller.toggle('keybord')
+
+        if(nativeTextInput){
+            window.setTimeout(()=>{
+                let element = nativeTextInput && nativeTextInput[0]
+                if(!element || !element.isConnected) return
+
+                try{
+                    element.focus()
+                    element.setSelectionRange(element.value.length, element.value.length)
+                }
+                catch(e){}
+            }, 0)
+        }
     }
 
 
@@ -599,8 +683,15 @@ function Keyboard(params = {}){
         try{
             if(simple){
                 input.remove()
-            } 
-            else _keyboard.destroy()
+            }
+            else {
+                _keyboard.destroy()
+
+                if(nativeTextInput){
+                    nativeTextInput.remove()
+                    nativeTextInput = null
+                }
+            }
 
             if(recognition) recognition.stop()
         }
