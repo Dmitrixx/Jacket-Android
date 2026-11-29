@@ -522,6 +522,29 @@ private class LampaAndroidBridge(
             JSONObject(rawData.orEmpty().ifBlank { "{}" })
         }.getOrDefault(JSONObject())
         val title = payload.optString("title").takeIf { it.isNotBlank() } ?: "Видео"
+        val timelinePosition = payload.optJSONObject("timeline")
+            ?.optDouble("time", 0.0)
+            ?.takeIf { it > 0.0 }
+            ?.let { (it * 1000.0).toLong() }
+            ?: payload.optLong("position", 0L)
+
+        val playlistUris = ArrayList<Uri>()
+        val playlistTitles = ArrayList<String>()
+        payload.optJSONArray("playlist")?.let { playlist ->
+            for (index in 0 until playlist.length()) {
+                val item = playlist.optJSONObject(index) ?: continue
+                val itemUri = safeVideoUri(item.optString("url"))
+                    ?.let { parsed ->
+                        routeExternalMediaUrl(parsed.toString(), ExternalMediaProxy.port)?.let { Uri.parse(it) }
+                    }
+                    ?: continue
+                playlistUris += itemUri
+                playlistTitles += item.optString("title").takeIf { it.isNotBlank() }
+                    ?: "Видео " + playlistUris.size
+            }
+        }
+        val playlistCurrentIndex = playlistUris.indexOfFirst { it == uri }
+            .takeIf { it >= 0 } ?: 0
 
         val playerIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "video/*")
@@ -547,33 +570,20 @@ private class LampaAndroidBridge(
                 }
             }
 
-            val timelinePosition = payload.optJSONObject("timeline")
-                ?.optDouble("time", 0.0)
-                ?.takeIf { it > 0.0 }
-                ?.let { (it * 1000.0).toLong() }
-                ?: payload.optLong("position", 0L)
             if (timelinePosition > 0L) {
                 putExtra("position", timelinePosition)
             }
 
-            payload.optJSONArray("playlist")?.let { playlist ->
-                val urls = ArrayList<String>()
-                val titles = ArrayList<String>()
-                for (index in 0 until playlist.length()) {
-                    val item = playlist.optJSONObject(index) ?: continue
-                    val itemUri = safeVideoUri(item.optString("url"))
-                        ?.let { parsed ->
-                            routeExternalMediaUrl(parsed.toString(), ExternalMediaProxy.port)?.let { Uri.parse(it) }
-                        }
-                        ?: continue
-                    urls += itemUri.toString()
-                    titles += item.optString("title").takeIf { it.isNotBlank() }
-                        ?: "Видео ${urls.size}"
-                }
-                if (urls.size > 1) {
-                    putExtra("media_uris", urls.toTypedArray())
-                    putExtra("media_titles", titles.toTypedArray())
-                }
+            if (playlistUris.size > 1) {
+                // Official MX Player playlist contract used by Lampa Android.
+                putExtra("video_list", playlistUris.toTypedArray())
+                putExtra("video_list.name", playlistTitles.toTypedArray())
+                putExtra("video_list_is_explicit", true)
+
+                // Retain the legacy ExoPlayer demo contract.
+                putExtra("media_uris", playlistUris.map(Uri::toString).toTypedArray())
+                putExtra("media_titles", playlistTitles.toTypedArray())
+                putExtra("start_index", playlistCurrentIndex)
             }
 
             payload.optJSONArray("subtitles")?.let { subtitles ->
@@ -599,8 +609,76 @@ private class LampaAndroidBridge(
         }.getOrDefault(emptyList())
         if (handlers.isEmpty()) return false
 
+        // ViMu requires its own file-list MIME type and asusfilelist extras.
+        // This mirrors the supported integration contract in the official Lampa Android app.
+        val vimuIntents = if (playlistUris.size > 1) {
+            listOf(
+                "net.gtvbox.videoplayer",
+                "net.gtvbox.vimuhd",
+                "net.gtvbox.vimu"
+            ).mapNotNull { packageName ->
+                runCatching {
+                    val versionCode = context.packageManager
+                        .getPackageInfo(packageName, 0).longVersionCode
+                    val firstItem = if (versionCode >= 799L) 0 else playlistCurrentIndex
+                    val selectedUrls = if (versionCode >= 799L) {
+                        playlistUris
+                    } else {
+                        playlistUris.drop(firstItem)
+                    }
+                    val selectedTitles = if (versionCode >= 799L) {
+                        playlistTitles
+                    } else {
+                        playlistTitles.drop(firstItem)
+                    }
+                    val vimuIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.gtvbox.filelist")
+                        setPackage(packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        putExtra("title", title)
+                        putExtra("forcename", title)
+                        if (timelinePosition > 0L) {
+                            putExtra("position", timelinePosition.toInt())
+                            putExtra("startfrom", timelinePosition.toInt())
+                        }
+                        putStringArrayListExtra(
+                            "asusfilelist",
+                            ArrayList(selectedUrls.map(Uri::toString))
+                        )
+                        putStringArrayListExtra(
+                            "asusnamelist",
+                            ArrayList(selectedTitles)
+                        )
+                        if (versionCode >= 799L) putExtra("startindex", playlistCurrentIndex)
+                        payload.optJSONObject("headers")?.let { headerObject ->
+                            val headerPairs = ArrayList<String>()
+                            val keys = headerObject.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                if (!key.equals("content-length", ignoreCase = true)) {
+                                    headerPairs += key
+                                    headerPairs += headerObject.optString(key)
+                                }
+                            }
+                            if (headerPairs.isNotEmpty()) {
+                                putExtra("headers", headerPairs.toTypedArray())
+                            }
+                        }
+                    }
+                    vimuIntent.takeIf {
+                        context.packageManager.queryIntentActivities(it, 0).isNotEmpty()
+                    }
+                }.getOrNull()
+            }
+        } else {
+            emptyList()
+        }
         val chooser = Intent.createChooser(playerIntent, "Выберите видеоплеер").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (vimuIntents.isNotEmpty()) {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, vimuIntents.toTypedArray())
+            }
         }
         mainHandler.post {
             try {
