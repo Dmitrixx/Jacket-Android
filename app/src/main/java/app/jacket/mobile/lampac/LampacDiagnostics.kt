@@ -57,10 +57,11 @@ object LampacDiagnostics {
                     code = connection.responseCode
                 }
                 val status = code ?: -1
-                available = status in 200..299
+                available = status in 200..399 || status == 401 || status == 403
                 details = when {
                     available -> "Отвечает"
                     status == 401 || status == 403 -> "Маршрут существует, требуется авторизация"
+                    status in 300..399 -> "Маршрут перенаправляет на другой адрес"
                     status == 404 -> "Маршрут не найден: модуль может быть выключен"
                     status in 500..599 -> "Внутренняя ошибка сервера"
                     else -> "HTTP $status"

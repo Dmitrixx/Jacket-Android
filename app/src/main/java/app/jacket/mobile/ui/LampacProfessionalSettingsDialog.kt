@@ -906,7 +906,7 @@ private fun updateLampacJsonValue(
 }
 
 private fun lampacConfigCategory(key: String): String = when (key.lowercase()) {
-    "proxy", "globalproxy" -> "Прокси"
+    "proxy", "globalproxy", "cub" -> "Прокси"
     "torrserver", "jacred" -> "Торренты"
     "gst", "chromium" -> "Видео"
     "waf", "accsdb" -> "Безопасность"
@@ -1243,7 +1243,7 @@ private fun ProxyProfileEditorDialog(
                             val uriValid = urls.all { value ->
                                 runCatching {
                                     val uri = java.net.URI(value)
-                                    uri.isAbsolute && uri.scheme.lowercase() in setOf("http", "https")
+                                    uri.isAbsolute && uri.scheme?.lowercase() in setOf("http", "https")
                                 }.getOrDefault(false)
                             }
                             val error = when {
@@ -1255,10 +1255,13 @@ private fun ProxyProfileEditorDialog(
                                 !uriValid -> "Используй абсолютные HTTP/HTTPS адреса прокси."
                                 useAuth && (username.isBlank() || password.isBlank()) ->
                                     "Для авторизации нужны логин и пароль."
-                                maxRequestError.toIntOrNull() !in 1..100 ->
+                                maxRequestError.toIntOrNull()?.let { it in 1..100 } != true ->
                                     "Порог ошибок должен быть от 1 до 100."
-                                refreshUri.isNotBlank() && !refreshUri.startsWith("https://", true) ->
-                                    "URL обновления должен начинаться с HTTPS."
+                                refreshUri.isNotBlank() && runCatching {
+                                    val uri = java.net.URI(refreshUri.trim())
+                                    !uri.isAbsolute || uri.scheme?.lowercase() !in setOf("http", "https")
+                                }.getOrDefault(true) ->
+                                    "URL обновления должен быть абсолютным HTTP или HTTPS адресом."
                                 else -> null
                             }
                             if (error != null) {
