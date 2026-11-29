@@ -251,6 +251,50 @@ class LampacRuntimeService : Service() {
                     LampacRuntimeState.appendLog("Aladin: исходник динамического модуля не найден; проверьте комплект Lampac.")
             }
 
+            // TorrServer's upstream module used uname -m, which describes the
+            // Android kernel rather than the 32/64-bit Debian/.NET process in PRoot.
+            // This caused ARM64 binaries to be selected on some ARM32 TV devices.
+            val torrServerPatch = runCatching {
+                withContext(Dispatchers.IO) {
+                    val architecture = LampacProotBootstrap.runtimeArchitecture()
+                        ?: throw IOException("Не удалось определить ABI встроенного PRoot")
+                    LampacTorrServerCompatibilityPatches.apply(
+                        File(host.debianRootfsDir, "opt/lampac"),
+                        architecture
+                    )
+                }
+            }
+            torrServerPatch.onSuccess { report ->
+                when {
+                    report.updatedFiles > 0 ->
+                        LampacRuntimeState.appendLog(
+                            "TorrServer: исправлен выбор бинарника по архитектуре процесса .NET, а не ядра Android."
+                        )
+                    report.alreadyPatchedFiles > 0 ->
+                        LampacRuntimeState.appendLog(
+                            "TorrServer: выбор бинарника по архитектуре процесса уже исправлен."
+                        )
+                    report.filesFound == 0 ->
+                        LampacRuntimeState.appendLog(
+                            "TorrServer: ModInit.cs не найден; проверьте комплект модуля."
+                        )
+                }
+                if (report.unrecognizedFiles > 0) {
+                    LampacRuntimeState.appendLog(
+                        "TorrServer: исходник отличается от ожидаемой версии; автоматический патч не применён."
+                    )
+                }
+                if (report.incompatibleBinaryRemoved) {
+                    LampacRuntimeState.appendLog(
+                        "TorrServer: удалён бинарник другой архитектуры; Lampac загрузит совместимую сборку заново."
+                    )
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "TorrServer: не удалось проверить совместимость бинарника (\${error.javaClass.simpleName})."
+                )
+            }
+
             // Keep all balancers in the selector. Lampac checks every provider,
             // but the stock plugin discards show=false entries before startSource,
             // preventing the user from manually retrying grey/negative providers.
