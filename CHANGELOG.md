@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.56 — Fix embedded TorrServer on ARM32 Android TV
+
+- Select the TorrServer executable using the actual .NET process architecture inside PRoot, not the Android kernel architecture reported by uname.
+- Detect and remove a cached TorrServer ELF binary whose class or machine does not match the ARM32/ARM64 runtime; Lampac downloads the compatible binary on the next startup.
+- Add separate diagnostics for the TorrServer Lampa plugin and its proxied web interface, with a specific explanation for HTTP 500 responses.
+- Add regression tests for architecture selection, idempotent source patching and safe cached-binary replacement.
+
 ## 3.0.55 — Native GStreamer video settings and playback profiles
 
 - Add a TV-friendly GStreamer settings panel with standard Copy, compatibility and HDR-to-SDR profiles.
