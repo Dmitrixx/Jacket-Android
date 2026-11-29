@@ -307,6 +307,7 @@ fun LampacProfessionalSettingsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .focusGroup()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
