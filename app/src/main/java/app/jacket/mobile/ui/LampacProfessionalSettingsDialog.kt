@@ -50,6 +50,8 @@ import androidx.compose.ui.window.DialogProperties
 import app.jacket.mobile.lampac.LampacConfigBackup
 import app.jacket.mobile.lampac.LampacConfigConflictException
 import app.jacket.mobile.lampac.LampacConfigSnapshot
+import app.jacket.mobile.lampac.LampacDiagnosticResult
+import app.jacket.mobile.lampac.LampacDiagnostics
 import app.jacket.mobile.lampac.LampacRuntimeInstaller
 import app.jacket.mobile.lampac.LampacRuntimeService
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +84,8 @@ fun LampacProfessionalSettingsDialog(
     var notice by remember { mutableStateOf<String?>(null) }
     var restoreTarget by remember { mutableStateOf<LampacConfigBackup?>(null) }
     var deleteTarget by remember { mutableStateOf<LampacConfigBackup?>(null) }
+    var diagnosticResults by remember { mutableStateOf(emptyList<LampacDiagnosticResult>()) }
+    var diagnosticsLoading by remember { mutableStateOf(false) }
 
     fun loadConfig() {
         scope.launch {
@@ -101,6 +105,18 @@ fun LampacProfessionalSettingsDialog(
         }
     }
 
+    fun runDiagnostics() {
+        scope.launch {
+            diagnosticsLoading = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { LampacDiagnostics.runChecks() }
+            }
+            result.onSuccess { diagnosticResults = it }
+                .onFailure { error = it.message ?: "Не удалось выполнить проверку Lampac" }
+            diagnosticsLoading = false
+        }
+    }
+
     fun loadBackups() {
         scope.launch {
             loading = true
@@ -116,7 +132,10 @@ fun LampacProfessionalSettingsDialog(
 
     LaunchedEffect(Unit) { loadConfig() }
     LaunchedEffect(selectedTab) {
-        if (selectedTab == "backups") loadBackups()
+        when (selectedTab) {
+            "backups" -> loadBackups()
+            "diagnostics" -> runDiagnostics()
+        }
     }
 
     val root = remember(editedConfig) {
@@ -180,6 +199,9 @@ fun LampacProfessionalSettingsDialog(
                     }
                     TextButton(onClick = { selectedTab = "backups" }) {
                         Text(if (selectedTab == "backups") "● Резервные копии" else "Резервные копии")
+                    }
+                    TextButton(onClick = { selectedTab = "diagnostics" }) {
+                        Text(if (selectedTab == "diagnostics") "● Диагностика" else "Диагностика")
                     }
                     Spacer(Modifier.weight(1f))
                     if (selectedTab == "config" && original != null) {
@@ -394,7 +416,7 @@ fun LampacProfessionalSettingsDialog(
                             }
                         ) { Text("Отменить изменения") }
                     }
-                } else {
+                } else if (selectedTab == "backups") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -462,6 +484,78 @@ fun LampacProfessionalSettingsDialog(
                     }
                     notice?.let {
                         Text(it, color = MaterialTheme.colorScheme.primary)
+                    }
+                } else {
+                    Text(
+                        "Проверяются реальные локальные HTTP-маршруты Lampac. Ответы модулей не выводятся на экран, чтобы не раскрывать токены и другие данные.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (diagnosticsLoading) "Проверяем сервер и модули…" else "Последняя проверка: ${diagnosticResults.size} маршрутов",
+                            modifier = Modifier.weight(1f),
+                            fontWeight = FontWeight.Medium
+                        )
+                        Button(
+                            enabled = !diagnosticsLoading && !saving,
+                            onClick = { runDiagnostics() }
+                        ) { Text(if (diagnosticResults.isEmpty()) "Проверить" else "Повторить") }
+                    }
+                    if (diagnosticsLoading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        diagnosticResults.forEach { check ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(check.title, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            check.path,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            check.details,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (check.available) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            check.httpCode?.let { "HTTP $it" } ?: "Нет связи",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            if (check.httpCode == null) "—" else "${check.elapsedMillis} мс",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
