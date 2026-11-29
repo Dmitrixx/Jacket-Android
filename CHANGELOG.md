@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.58 — Android TV D-pad scrolling and TorrServer settings
+
+- Make the Lampac diagnostics list focusable and scroll it with the TV remote's Up/Down keys.
+- Give expandable professional-settings groups a visible focus state and automatically expand the relevant section when a category is selected.
+- Add the complete TorrServer module defaults to the professional configuration, preserving any existing port, release channel and password values.
+- Ensure the TorrServer settings section exists before the professional editor opens, including on upgrades where the server has not yet been restarted.
+
 ## 3.0.57 — Android TV navigation, episode playlists and TorrServer diagnostics
 
 - Request initial D-pad focus in the professional Lampac dialog and group its main tabs and configuration categories for predictable Android TV remote navigation.
