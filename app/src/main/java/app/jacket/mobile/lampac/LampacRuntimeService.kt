@@ -291,7 +291,7 @@ class LampacRuntimeService : Service() {
                 }
             }.onFailure { error ->
                 LampacRuntimeState.appendLog(
-                    "TorrServer: не удалось проверить совместимость бинарника (\${error.javaClass.simpleName})."
+                    "TorrServer: не удалось проверить совместимость бинарника (" + error.javaClass.simpleName + ")."
                 )
             }
 
