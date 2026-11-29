@@ -117,11 +117,13 @@ fun LampacProfessionalSettingsDialog(
             diagnosticsLoading = true
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val config = LampacRuntimeInstaller(context).readProfessionalConfig()
-                    val configuredPort = JSONObject(config.content)
-                        .optJSONObject("TorrServer")
-                        ?.optInt("tsport", 9085)
-                        ?: 9085
+                    val configuredPort = runCatching {
+                        val config = LampacRuntimeInstaller(context).readProfessionalConfig()
+                        JSONObject(config.content)
+                            .optJSONObject("TorrServer")
+                            ?.optInt("tsport", 9085)
+                            ?: 9085
+                    }.getOrDefault(9085)
                     LampacDiagnostics.runChecks(configuredPort.coerceIn(1, 65_535))
                 }
             }
