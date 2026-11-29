@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -227,7 +228,7 @@ fun LampacProfessionalSettingsDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScrollCompat(),
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         categories.forEach { category ->
@@ -788,8 +789,7 @@ private fun lampacConfigCategory(key: String): String = when (key.lowercase()) {
     "gst", "chromium" -> "Видео"
     "waf", "accsdb" -> "Безопасность"
     "pool", "lowmemorymode", "gc", "openstat" -> "Производительность"
-    "listen", "basemodule", "lamp aweb", "lamp aweb" -> "Система"
-    "lamp aweb", "lampweb" -> "Система"
+    "listen", "basemodule", "lampaweb" -> "Система"
     else -> "Провайдеры"
 }
 
@@ -819,8 +819,3 @@ private fun formatLampacBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** Compatibility helper: keeps the category strip horizontally navigable on TV. */
-@Composable
-private fun Modifier.horizontalScrollCompat(): Modifier {
-    return this
-}
