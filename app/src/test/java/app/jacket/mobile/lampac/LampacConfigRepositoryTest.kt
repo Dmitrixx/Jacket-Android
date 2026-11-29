@@ -93,6 +93,7 @@ class LampacConfigRepositoryTest {
             }.exceptionOrNull()
             assertTrue(error is IllegalArgumentException)
 
+            assertTrue(backupDir.mkdirs() || backupDir.isDirectory)
             File(backupDir, "init-0000000000000-deadbeef.json").writeText("{broken")
             assertFalse(repository.listBackups().any { it.fileName.contains("deadbeef") })
         }
