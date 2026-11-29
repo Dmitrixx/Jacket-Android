@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.57 — Android TV navigation, episode playlists and TorrServer diagnostics
+
+- Request initial D-pad focus in the professional Lampac dialog and group its main tabs and configuration categories for predictable Android TV remote navigation.
+- Pass episode playlists through the MX Player intent contract and add dedicated ViMu file-list intents with the currently selected episode index.
+- Probe the configured local TorrServer TCP port separately from Lampac's `/ts/` proxy route, so diagnostics distinguish a stopped child process from a failing HTTP proxy.
+- Keep the ARM32/ARM64 TorrServer executable-selection compatibility patch and report the two TorrServer health checks independently.
+
 ## 3.0.56 — Fix embedded TorrServer on ARM32 Android TV
 
 - Select the TorrServer executable using the actual .NET process architecture inside PRoot, not the Android kernel architecture reported by uname.
