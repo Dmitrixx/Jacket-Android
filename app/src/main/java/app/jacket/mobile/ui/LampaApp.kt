@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +90,7 @@ fun LampaApp(onExit: () -> Unit) {
     var trackerSaving by remember { mutableStateOf(false) }
     var trackerError by remember { mutableStateOf<String?>(null) }
     var trackerSettings by remember { mutableStateOf(emptyList<LampacTrackerAuth>()) }
+    var expandedTrackerProxyId by remember { mutableStateOf<String?>(null) }
     var installed by remember { mutableStateOf(false) }
     var checkingInstallation by remember { mutableStateOf(true) }
     var updatesVisible by remember { mutableStateOf(false) }
@@ -716,6 +719,9 @@ fun LampaApp(onExit: () -> Unit) {
                     }
                     trackerSettings.forEachIndexed { index, tracker ->
                         val (title, hint) = when (tracker.id) {
+                            "Rutor" -> "Rutor" to "Обычно доступен без регистрации."
+                            "Megapeer" -> "Megapeer" to "Настройки доступа и маршрутизации Megapeer."
+                            "TorrentBy" -> "Torrent.by" to "Обычно доступен без регистрации."
                             "Rutracker" -> "RuTracker" to "Закрытый трекер. Нужны логин и пароль."
                             "Toloka" -> "Толока" to "Закрытый трекер. Нужны логин и пароль."
                             "Animelayer" -> "AnimeLayer" to "Нужна учётная запись AnimeLayer."
@@ -723,6 +729,10 @@ fun LampaApp(onExit: () -> Unit) {
                             "Lostfilm" -> "LostFilm" to "Доступ к поиску и загрузке раздач через аккаунт."
                             "Kinozal" -> "Кинозал.ТВ" to "Можно пользоваться без аккаунта; авторизация расширяет доступ."
                             "NNMClub" -> "NNMClub" to "Можно искать открытые раздачи; аккаунт нужен для закрытых."
+                            "Bitru" -> "Bitru" to "Обычно доступен без регистрации."
+                            "BigFanGroup" -> "BigFanGroup" to "Настройки доступа к индексатору BigFanGroup."
+                            "Anilibria" -> "AniLibria" to "Параметры доступа к Anime-трекеру."
+                            "Anifilm" -> "AniFilm" to "Параметры доступа к Anime-трекеру."
                             else -> tracker.id to "Настройки авторизации трекера."
                         }
                         Surface(
@@ -778,6 +788,85 @@ fun LampaApp(onExit: () -> Unit) {
                                     visualTransformation = PasswordVisualTransformation(),
                                     label = { Text("Пароль") }
                                 )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Прокси для поиска и API", modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = tracker.useProxy,
+                                        enabled = !trackerLoading && !trackerSaving,
+                                        onCheckedChange = { enabled ->
+                                            trackerSettings = trackerSettings.toMutableList().also {
+                                                it[index] = tracker.copy(useProxy = enabled)
+                                            }
+                                        }
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Прокси для потоков", modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = tracker.useProxyStream,
+                                        enabled = !trackerLoading && !trackerSaving,
+                                        onCheckedChange = { enabled ->
+                                            trackerSettings = trackerSettings.toMutableList().also {
+                                                it[index] = tracker.copy(useProxyStream = enabled)
+                                            }
+                                        }
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Профиль прокси", fontWeight = FontWeight.Medium)
+                                        Text(
+                                            tracker.globalNameProxy.ifBlank { "Общий прокси Lampac" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(
+                                        enabled = !trackerLoading && !trackerSaving,
+                                        onClick = {
+                                            expandedTrackerProxyId =
+                                                if (expandedTrackerProxyId == tracker.id) null else tracker.id
+                                        }
+                                    ) { Text("Выбрать") }
+                                    DropdownMenu(
+                                        expanded = expandedTrackerProxyId == tracker.id,
+                                        onDismissRequest = { expandedTrackerProxyId = null }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Общий прокси Lampac") },
+                                            onClick = {
+                                                trackerSettings = trackerSettings.toMutableList().also {
+                                                    it[index] = tracker.copy(
+                                                        globalNameProxy = "",
+                                                        useProxy = true
+                                                    )
+                                                }
+                                                expandedTrackerProxyId = null
+                                            }
+                                        )
+                                        tracker.availableProxyNames.distinct().forEach { proxyName ->
+                                            DropdownMenuItem(
+                                                text = { Text(proxyName) },
+                                                onClick = {
+                                                    trackerSettings = trackerSettings.toMutableList().also {
+                                                        it[index] = tracker.copy(
+                                                            globalNameProxy = proxyName,
+                                                            useProxy = true
+                                                        )
+                                                    }
+                                                    expandedTrackerProxyId = null
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                if (tracker.availableProxyNames.isEmpty()) {
+                                    Text(
+                                        "Именованных профилей пока нет. Добавьте их в «Профессиональные настройки → Прокси».",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

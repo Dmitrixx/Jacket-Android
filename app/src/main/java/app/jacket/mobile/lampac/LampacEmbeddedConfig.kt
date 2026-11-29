@@ -51,13 +51,7 @@ object LampacEmbeddedConfig {
             JSONObject()
                 .put("typesearch", "jackett")
                 .put("disableJackett", false)
-                .put(
-                    "Jackett",
-                    JSONObject()
-                        .put("search_lang", "query")
-                        .put("timeoutSeconds", 8)
-                        .put("Megapeer", JSONObject().put("enable", true))
-                )
+                .put("Jackett", LampacTrackerConfig.defaultJackettConfig())
         )
         .put(
             "online",
@@ -428,7 +422,7 @@ object LampacEmbeddedConfig {
             megapeer.put("enable", true)
             changed = true
         }
-        return changed
+        return LampacTrackerConfig.ensureDefaults(jackett) || changed
     }
 
     fun writeInitConfig(serverDirectory: File): File {

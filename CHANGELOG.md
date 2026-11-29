@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.54 — Full JacRed tracker catalog and per-tracker proxy routing
+
+- Synchronize the native tracker manager with the 14 indexers defined by the current Lampac NextGen JacRed configuration.
+- Populate missing tracker hosts and default enable flags on fresh installs and upgrades without overwriting custom mirrors, credentials, cookies, priorities, or explicit enable choices.
+- Add separate per-tracker proxy switches for API/search requests and stream requests, with selection of a named globalproxy profile or the shared Lampac proxy.
+- Validate tracker HTTP/HTTPS hosts and reject references to missing global proxy profiles before writing the configuration.
+- Add regression tests for complete tracker coverage, preserved metadata, missing-host migration, and per-tracker proxy assignment.
+
 ## 3.0.44 — Reliable ByeDPI stop and stronger stream ad filtering
 
 - Make ByeDPI Stop an unconditional command; query the isolated native service for its live state instead of trusting stale cross-process preferences.
