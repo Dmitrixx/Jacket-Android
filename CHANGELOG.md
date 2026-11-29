@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.55 — Native GStreamer video settings and playback profiles
+
+- Add a TV-friendly GStreamer settings panel with standard Copy, compatibility and HDR-to-SDR profiles.
+- Expose subtitle handling, GPU and hardware encoding preferences, supported transcode codecs, HLS segment/cache sizing, AAC parameters and resource limits.
+- Preserve advanced GStreamer configuration such as trusted origins, per-device UID overrides and custom native paths when saving the curated settings.
+- Validate documented segment/cache and audio-channel constraints before updating init.conf; rely on the existing backup and restart workflow to apply changes.
+- Add unit tests for upstream defaults, advanced-key preservation and invalid configuration values.
+
 ## 3.0.54 — Full JacRed tracker catalog and per-tracker proxy routing
 
 - Synchronize the native tracker manager with the 14 indexers defined by the current Lampac NextGen JacRed configuration.

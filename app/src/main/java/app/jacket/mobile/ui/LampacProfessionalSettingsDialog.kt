@@ -49,6 +49,8 @@ import app.jacket.mobile.lampac.LampacConfigConflictException
 import app.jacket.mobile.lampac.LampacConfigSnapshot
 import app.jacket.mobile.lampac.LampacDiagnosticResult
 import app.jacket.mobile.lampac.LampacDiagnostics
+import app.jacket.mobile.lampac.LampacGStreamerConfig
+import app.jacket.mobile.lampac.LampacGStreamerSettings
 import app.jacket.mobile.lampac.LampacRuntimeInstaller
 import app.jacket.mobile.lampac.LampacRuntimeService
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +87,7 @@ fun LampacProfessionalSettingsDialog(
     var diagnosticsLoading by remember { mutableStateOf(false) }
     var diagnosticsError by remember { mutableStateOf<String?>(null) }
     var proxyProfilesVisible by remember { mutableStateOf(false) }
+    var gstreamerSettingsVisible by remember { mutableStateOf(false) }
 
     fun loadConfig() {
         scope.launch {
@@ -270,6 +273,20 @@ fun LampacProfessionalSettingsDialog(
                         ) {
                             Text("Управление профилями прокси")
                         }
+                    }
+
+                    if (selectedCategory == "Видео" && root != null) {
+                        Button(
+                            enabled = !saving,
+                            onClick = { gstreamerSettingsVisible = true }
+                        ) {
+                            Text("Настройки видеоплеера и GStreamer")
+                        }
+                        Text(
+                            "Профили меняют обработку HLS/fMP4. Перекодирование требует ресурсов; для большинства файлов оставляйте режим Copy.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     if (root == null) {
@@ -590,6 +607,26 @@ fun LampacProfessionalSettingsDialog(
                         notice = "Профили прокси обновлены. Нажмите «Сохранить», чтобы записать их в Lampac."
                     }
                     .onFailure { error = it.message ?: "Некорректный список прокси" }
+            }
+        )
+    }
+
+    if (gstreamerSettingsVisible) {
+        GStreamerSettingsDialog(
+            initialConfig = editedConfig,
+            onDismiss = { gstreamerSettingsVisible = false },
+            onApply = { settings ->
+                runCatching {
+                    LampacGStreamerConfig.update(editedConfig, settings)
+                }.fold(
+                    onSuccess = { updated ->
+                        editedConfig = updated
+                        notice = "Параметры GStreamer обновлены. Нажмите «Сохранить и перезапустить» для применения."
+                        gstreamerSettingsVisible = false
+                        null
+                    },
+                    onFailure = { it.message ?: "Не удалось проверить параметры GStreamer" }
+                )
             }
         )
     }
@@ -943,6 +980,243 @@ private fun formatLampacBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+
+@Composable
+private fun GStreamerSettingsDialog(
+    initialConfig: String,
+    onDismiss: () -> Unit,
+    onApply: (LampacGStreamerSettings) -> String?
+) {
+    val initial = remember(initialConfig) { LampacGStreamerConfig.read(initialConfig) }
+
+    var enable by remember(initialConfig) { mutableStateOf(initial.enable) }
+    var subtitles by remember(initialConfig) { mutableStateOf(initial.subtitles) }
+    var useGpu by remember(initialConfig) { mutableStateOf(initial.useGpu) }
+    var hardwareAcceleration by remember(initialConfig) { mutableStateOf(initial.hardwareAcceleration) }
+    var x264Ultrafast by remember(initialConfig) { mutableStateOf(initial.x264Ultrafast) }
+    var hdrToSdr by remember(initialConfig) { mutableStateOf(initial.hdrToSdr) }
+    var transcodeH264 by remember(initialConfig) { mutableStateOf(initial.transcodeH264) }
+    var transcodeH265 by remember(initialConfig) { mutableStateOf(initial.transcodeH265) }
+    var transcodeAv1 by remember(initialConfig) { mutableStateOf(initial.transcodeAv1) }
+    var transcodeVp9 by remember(initialConfig) { mutableStateOf(initial.transcodeVp9) }
+    var transcodeVp8 by remember(initialConfig) { mutableStateOf(initial.transcodeVp8) }
+    var transcodeAvi by remember(initialConfig) { mutableStateOf(initial.transcodeAvi) }
+    var segmentSeconds by remember(initialConfig) { mutableStateOf(initial.segmentSeconds.toString()) }
+    var segmentPast by remember(initialConfig) { mutableStateOf(initial.segmentPast.toString()) }
+    var segmentPastMb by remember(initialConfig) { mutableStateOf(initial.segmentPastMb.toString()) }
+    var segmentBuffer by remember(initialConfig) { mutableStateOf(initial.segmentBuffer.toString()) }
+    var segmentBufferMb by remember(initialConfig) { mutableStateOf(initial.segmentBufferMb.toString()) }
+    var aacBitrate by remember(initialConfig) { mutableStateOf(initial.aacBitrate.toString()) }
+    var aacSamplerate by remember(initialConfig) { mutableStateOf(initial.aacSamplerate.toString()) }
+    var aacChannels by remember(initialConfig) { mutableStateOf(initial.aacChannels.toString()) }
+    var videoBitrate by remember(initialConfig) { mutableStateOf(initial.videoBitrate.toString()) }
+    var maxTasks by remember(initialConfig) { mutableStateOf(initial.maxTasks.toString()) }
+    var inactiveMinutes by remember(initialConfig) { mutableStateOf(initial.inactiveMinutes.toString()) }
+    var souphttpsrcMaxMb by remember(initialConfig) { mutableStateOf(initial.souphttpsrcMaxMb.toString()) }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun number(value: String, label: String): Int {
+        return value.toIntOrNull() ?: throw IllegalArgumentException("Параметр «$label» должен быть целым числом")
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .padding(horizontal = 36.dp, vertical = 12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("Видеоплеер и GStreamer", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                Text(
+                    "Базовый режим передаёт совместимые видео без повторного кодирования. Включайте transcode только при проблемах совместимости.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                GStreamerSwitchRow("GStreamer", "Включить обработку HLS/fMP4 и совместимые источники.",
+                    enable, { enable = it })
+                GStreamerSwitchRow("Текстовые субтитры", "Поддерживаемые текстовые дорожки будут добавляться как WebVTT.",
+                    subtitles, { subtitles = it })
+                HorizontalDivider()
+                Text("Аппаратное ускорение", fontWeight = FontWeight.Bold)
+                GStreamerSwitchRow("GPU-бэкенды", "Разрешить специальные GPU-бэкенды модуля.",
+                    useGpu, { useGpu = it })
+                GStreamerSwitchRow("Аппаратный H.264 encoder", "Использовать только после успешной проверки при запуске.",
+                    hardwareAcceleration, { hardwareAcceleration = it })
+                GStreamerSwitchRow("x264 ultrafast", "Снизить нагрузку CPU при программном кодировании ценой эффективности сжатия.",
+                    x264Ultrafast, { x264Ultrafast = it })
+                HorizontalDivider()
+                Text("Совместимость форматов", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        transcodeH264 = false
+                        transcodeH265 = false
+                        transcodeAv1 = false
+                        transcodeVp9 = false
+                        transcodeVp8 = false
+                        transcodeAvi = false
+                        hdrToSdr = false
+                    }) { Text("Стандартный Copy") }
+                    TextButton(onClick = {
+                        transcodeH265 = true
+                        transcodeAv1 = true
+                        transcodeVp9 = true
+                        transcodeVp8 = false
+                        transcodeAvi = false
+                        hdrToSdr = false
+                        videoBitrate = "8000"
+                    }) { Text("Совместимость") }
+                    TextButton(onClick = { hdrToSdr = true }) { Text("HDR → SDR") }
+                }
+                GStreamerSwitchRow("H.265 / HEVC → H.264", "Перекодирование HEVC в H.264.",
+                    transcodeH265, { transcodeH265 = it })
+                GStreamerSwitchRow("AV1 → H.264", "Перекодирование AV1 в H.264.",
+                    transcodeAv1, { transcodeAv1 = it })
+                GStreamerSwitchRow("VP9 → H.264", "Перекодирование VP9 в H.264.",
+                    transcodeVp9, { transcodeVp9 = it })
+                GStreamerSwitchRow("HDR → SDR", "Tone mapping PQ/HLG в SDR BT.709 с перекодированием.",
+                    hdrToSdr, { hdrToSdr = it })
+                TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                    Text(if (showAdvanced) "Скрыть расширенные параметры" else "Показать расширенные параметры")
+                }
+                if (showAdvanced) {
+                    HorizontalDivider()
+                    Text("Дополнительные кодеки", fontWeight = FontWeight.Bold)
+                    GStreamerSwitchRow("H.264 → H.264", "Повторно кодировать H.264, когда нужна строгая длительность сегментов.",
+                        transcodeH264, { transcodeH264 = it })
+                    GStreamerSwitchRow("VP8 → H.264", "Разрешить и перекодировать VP8.",
+                        transcodeVp8, { transcodeVp8 = it })
+                    GStreamerSwitchRow("AVI → H.264", "Разрешить AVI с перекодированием.",
+                        transcodeAvi, { transcodeAvi = it })
+                    HorizontalDivider()
+                    Text("Сегменты и кеш", fontWeight = FontWeight.Bold)
+                    GStreamerNumberField("Сегмент, сек", segmentSeconds, { segmentSeconds = it }, Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GStreamerNumberField("Сегментов позади", segmentPast, { segmentPast = it }, Modifier.weight(1f))
+                        GStreamerNumberField("Сегментов впереди", segmentBuffer, { segmentBuffer = it }, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GStreamerNumberField("Кеш позади, MiB (0 — без лимита)", segmentPastMb, { segmentPastMb = it }, Modifier.weight(1f))
+                        GStreamerNumberField("Кеш впереди, MiB (0 — без лимита)", segmentBufferMb, { segmentBufferMb = it }, Modifier.weight(1f))
+                    }
+                    HorizontalDivider()
+                    Text("Аудио AAC", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GStreamerNumberField("Битрейт, кбит/с", aacBitrate, { aacBitrate = it }, Modifier.weight(1f))
+                        GStreamerNumberField("Частота, Гц (0 — авто)", aacSamplerate, { aacSamplerate = it }, Modifier.weight(1f))
+                    }
+                    GStreamerNumberField("Каналы (0 — авто, до 8)", aacChannels, { aacChannels = it }, Modifier.fillMaxWidth())
+                    HorizontalDivider()
+                    Text("Видео и нагрузка", fontWeight = FontWeight.Bold)
+                    GStreamerNumberField("Битрейт видео, кбит/с", videoBitrate, { videoBitrate = it }, Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GStreamerNumberField("Максимум задач (0 — без лимита)", maxTasks, { maxTasks = it }, Modifier.weight(1f))
+                        GStreamerNumberField("Простой, минут", inactiveMinutes, { inactiveMinutes = it }, Modifier.weight(1f))
+                    }
+                    GStreamerNumberField("Лимит чтения источника, MiB/с (0 — без лимита)",
+                        souphttpsrcMaxMb, { souphttpsrcMaxMb = it }, Modifier.fillMaxWidth())
+                }
+                Text(
+                    "Перекодирование особенно тяжёлое для 4K. При проблемах начните со стандартного Copy. HDR → SDR также требует перекодирования.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = {
+                        val candidate = runCatching {
+                            LampacGStreamerSettings(
+                                enable = enable,
+                                subtitles = subtitles,
+                                useGpu = useGpu,
+                                hardwareAcceleration = hardwareAcceleration,
+                                x264Ultrafast = x264Ultrafast,
+                                hdrToSdr = hdrToSdr,
+                                transcodeH264 = transcodeH264,
+                                transcodeH265 = transcodeH265,
+                                transcodeAv1 = transcodeAv1,
+                                transcodeVp9 = transcodeVp9,
+                                transcodeVp8 = transcodeVp8,
+                                transcodeAvi = transcodeAvi,
+                                segmentSeconds = number(segmentSeconds, "Сегмент"),
+                                segmentPast = number(segmentPast, "Сегментов позади"),
+                                segmentPastMb = number(segmentPastMb, "Кеш позади"),
+                                segmentBuffer = number(segmentBuffer, "Сегментов впереди"),
+                                segmentBufferMb = number(segmentBufferMb, "Кеш впереди"),
+                                aacBitrate = number(aacBitrate, "AAC bitrate"),
+                                aacSamplerate = number(aacSamplerate, "AAC sample rate"),
+                                aacChannels = number(aacChannels, "AAC channels"),
+                                videoBitrate = number(videoBitrate, "Video bitrate"),
+                                maxTasks = number(maxTasks, "Max tasks"),
+                                inactiveMinutes = number(inactiveMinutes, "Inactive minutes"),
+                                souphttpsrcMaxMb = number(souphttpsrcMaxMb, "Source read limit")
+                            )
+                        }
+                        candidate.onSuccess { settings ->
+                            error = onApply(settings)
+                        }.onFailure {
+                            error = it.message ?: "Проверьте числовые параметры"
+                        }
+                    }) { Text("Применить") }
+                    TextButton(onClick = onDismiss) { Text("Отмена") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GStreamerSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(summary, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun GStreamerNumberField(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { entered -> if (entered.all(Char::isDigit)) onValueChange(entered) },
+        modifier = modifier,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        label = { Text(title) }
+    )
+}
 
 @Composable
 private fun GlobalProxyProfilesDialog(
