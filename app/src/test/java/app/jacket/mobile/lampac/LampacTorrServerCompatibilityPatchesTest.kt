@@ -1,0 +1,100 @@
+package app.jacket.mobile.lampac
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class LampacTorrServerCompatibilityPatchesTest {
+    private val originalArchDetection =
+        """string arch = uname.Contains("x86_64") ? "amd64" : (uname.Contains("i386") || uname.Contains("i686")) ? "386" : uname.Contains("aarch64") ? "arm64" : uname.Contains("armv7") ? "arm7" : uname.Contains("armv6") ? "arm5" : "amd64";"""
+
+    @Test
+    fun selectsBinaryUsingDotnetProcessArchitectureNotKernelUname() {
+        val source = "string uname = await Bash.ComandAsync(\"uname -m\"); $originalArchDetection"
+
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
+
+        assertTrue(patched.contains("RuntimeInformation.ProcessArchitecture"))
+        assertTrue(patched.contains("Architecture.Arm64 => \"arm64\""))
+        assertTrue(patched.contains("Architecture.Arm => uname.Contains(\"armv6\") ? \"arm5\" : \"arm7\""))
+        assertFalse(patched.contains(originalArchDetection))
+    }
+
+    @Test
+    fun sourcePatchIsIdempotent() {
+        val source = "namespace TorrServer; $originalArchDetection"
+        val first = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
+        val second = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(first)
+
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun removesCachedArm64BinaryWhenRuntimeIsArm32() {
+        val server = Files.createTempDirectory("lampac-torrserver-arm32").toFile()
+        try {
+            val modInit = File(server, "module/TorrServer/ModInit.cs")
+            assertTrue(modInit.parentFile!!.mkdirs())
+            modInit.writeText(originalArchDetection, Charsets.UTF_8)
+
+            val binary = File(server, "data/ts/TorrServer-linux")
+            assertTrue(binary.parentFile!!.mkdirs())
+            writeFakeElf(binary, elfClass = 2, machine = 183)
+
+            val report = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM32
+            )
+
+            assertEquals(1, report.filesFound)
+            assertEquals(1, report.updatedFiles)
+            assertEquals(0, report.unrecognizedFiles)
+            assertTrue(report.incompatibleBinaryRemoved)
+            assertFalse(binary.exists())
+            assertTrue(modInit.readText().contains("RuntimeInformation.ProcessArchitecture"))
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun keepsCachedBinaryWhenElfMatchesRuntimeArchitecture() {
+        val server = Files.createTempDirectory("lampac-torrserver-arm64").toFile()
+        try {
+            val modInit = File(server, "module/TorrServer/ModInit.cs")
+            assertTrue(modInit.parentFile!!.mkdirs())
+            modInit.writeText(originalArchDetection, Charsets.UTF_8)
+
+            val binary = File(server, "data/ts/TorrServer-linux")
+            assertTrue(binary.parentFile!!.mkdirs())
+            writeFakeElf(binary, elfClass = 2, machine = 183)
+
+            val report = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM64
+            )
+
+            assertEquals(1, report.updatedFiles)
+            assertFalse(report.incompatibleBinaryRemoved)
+            assertTrue(binary.isFile)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    private fun writeFakeElf(file: File, elfClass: Int, machine: Int) {
+        val header = ByteArray(64)
+        header[0] = 0x7f
+        header[1] = 'E'.code.toByte()
+        header[2] = 'L'.code.toByte()
+        header[3] = 'F'.code.toByte()
+        header[4] = elfClass.toByte()
+        header[5] = 1 // Little-endian ELF.
+        header[18] = (machine and 0xff).toByte()
+        header[19] = ((machine ushr 8) and 0xff).toByte()
+        file.writeBytes(header)
+    }
+}
