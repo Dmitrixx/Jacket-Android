@@ -33,7 +33,7 @@ class LampacConfigRepositoryTest {
 
     @Test
     fun staleRevisionCannotOverwriteNewerSettings() {
-        withRepository { _, repository ->
+        withRepository { _, _, repository ->
             val stale = repository.read()
             val newer = JSONObject(stale.content).put("online", JSONObject().put("name", "new-name"))
             repository.save(newer.toString(), stale.sha256)
@@ -55,7 +55,7 @@ class LampacConfigRepositoryTest {
 
     @Test
     fun restoreBacksUpCurrentConfigurationBeforeReplacingIt() {
-        withRepository { _, repository ->
+        withRepository { _, _, repository ->
             val first = repository.read()
             val configTwo = JSONObject(first.content).put("online", JSONObject().put("name", "second"))
             val second = repository.save(configTwo.toString(), first.sha256)
@@ -75,7 +75,7 @@ class LampacConfigRepositoryTest {
 
     @Test
     fun rejectsInvalidJsonWithoutChangingCurrentConfigOrCreatingBackup() {
-        withRepository { _, repository ->
+        withRepository { _, _, repository ->
             val initial = repository.read()
             val error = runCatching { repository.save("{not-json", initial.sha256) }.exceptionOrNull()
 
