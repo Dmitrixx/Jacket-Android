@@ -33,6 +33,7 @@ object LampacDiagnostics {
         "GStreamer" to "/gst.js",
         "Chromium / Playwright" to "/api/chromium/ping",
         "JacRed API" to "/api/v1.0/conf",
+        "Плагин TorrServer" to "/ts.js",
         "TorrServer UI" to "/ts/"
     )
 
@@ -69,6 +70,8 @@ object LampacDiagnostics {
                     status == 401 || status == 403 -> "Маршрут существует, требуется авторизация"
                     status in 300..399 -> "Маршрут перенаправляет на другой адрес"
                     status == 404 -> "Маршрут не найден: модуль может быть выключен"
+                    status in 500..599 && title == "TorrServer UI" ->
+                        "HTTP 500: Lampac не может проксировать запрос к дочернему TorrServer. Проверьте запуск бинарника и его архитектуру."
                     status in 500..599 -> "Внутренняя ошибка сервера"
                     else -> "HTTP $status"
                 }
