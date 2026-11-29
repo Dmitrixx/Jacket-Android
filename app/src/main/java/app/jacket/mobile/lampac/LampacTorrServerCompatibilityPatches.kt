@@ -11,8 +11,8 @@ import java.nio.file.StandardCopyOption
  * PRoot runs a Debian userspace matching the Android app ABI, but uname reports
  * the host kernel architecture. On an ARM32 Android build with an ARM64 kernel,
  * the upstream module can therefore download an ARM64 TorrServer executable
- * into a 32-bit ARM userspace. The child process then fails to start and /ts/*
- * surfaces HTTP 500. RuntimeInformation.ProcessArchitecture reports the actual
+ * into a 32-bit ARM userspace. The child process then fails to start, which
+ * can make the TorrServer route return HTTP 500. RuntimeInformation.ProcessArchitecture reports the actual
  * .NET process/userspace architecture and is the correct source for this choice.
  */
 internal object LampacTorrServerCompatibilityPatches {
