@@ -33,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusGroup
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +74,7 @@ fun LampacProfessionalSettingsDialog(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val tabsFocusRequester = remember { FocusRequester() }
 
     var snapshot by remember { mutableStateOf<LampacConfigSnapshot?>(null) }
     var editedConfig by remember { mutableStateOf("") }
@@ -112,7 +116,14 @@ fun LampacProfessionalSettingsDialog(
         scope.launch {
             diagnosticsLoading = true
             val result = withContext(Dispatchers.IO) {
-                runCatching { LampacDiagnostics.runChecks() }
+                runCatching {
+                    val config = LampacRuntimeInstaller(context).readProfessionalConfig()
+                    val configuredPort = JSONObject(config.content)
+                        .optJSONObject("TorrServer")
+                        ?.optInt("tsport", 9085)
+                        ?: 9085
+                    LampacDiagnostics.runChecks(configuredPort.coerceIn(1, 65_535))
+                }
             }
             result.onSuccess {
                 diagnosticResults = it
@@ -137,7 +148,11 @@ fun LampacProfessionalSettingsDialog(
         }
     }
 
-    LaunchedEffect(Unit) { loadConfig() }
+    LaunchedEffect(Unit) {
+        loadConfig()
+        // Compose dialogs do not always receive initial D-pad focus on Android TV.
+        tabsFocusRequester.requestFocus()
+    }
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
             "backups" -> loadBackups()
@@ -203,11 +218,13 @@ fun LampacProfessionalSettingsDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusGroup()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
+                        modifier = Modifier.focusRequester(tabsFocusRequester),
                         onClick = {
                             if (selectedTab != "config" || snapshot == null || error != null) loadConfig()
                             selectedTab = "config"
