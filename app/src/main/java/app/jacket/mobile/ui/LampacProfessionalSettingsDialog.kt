@@ -86,6 +86,7 @@ fun LampacProfessionalSettingsDialog(
     var deleteTarget by remember { mutableStateOf<LampacConfigBackup?>(null) }
     var diagnosticResults by remember { mutableStateOf(emptyList<LampacDiagnosticResult>()) }
     var diagnosticsLoading by remember { mutableStateOf(false) }
+    var proxyProfilesVisible by remember { mutableStateOf(false) }
 
     fun loadConfig() {
         scope.launch {
@@ -257,6 +258,15 @@ fun LampacProfessionalSettingsDialog(
                             TextButton(onClick = { selectedCategory = category }) {
                                 Text(if (selectedCategory == category) "[$category]" else category)
                             }
+                        }
+                    }
+
+                    if (selectedCategory == "Прокси" && root != null) {
+                        Button(
+                            enabled = !saving,
+                            onClick = { proxyProfilesVisible = true }
+                        ) {
+                            Text("Управление профилями прокси")
                         }
                     }
 
@@ -562,6 +572,24 @@ fun LampacProfessionalSettingsDialog(
                 if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+
+    if (proxyProfilesVisible) {
+        GlobalProxyProfilesDialog(
+            initialProfiles = root?.optJSONArray("globalproxy")?.toString(2) ?: "[]",
+            onDismiss = { proxyProfilesVisible = false },
+            onApply = { serialized ->
+                runCatching { JSONArray(serialized) }
+                    .onSuccess { profiles ->
+                        val updatedRoot = JSONObject(editedConfig)
+                        updatedRoot.put("globalproxy", profiles)
+                        editedConfig = updatedRoot.toString(2)
+                        proxyProfilesVisible = false
+                        notice = "Профили прокси обновлены. Нажмите «Сохранить», чтобы записать их в Lampac."
+                    }
+                    .onFailure { error = it.message ?: "Некорректный список прокси" }
+            }
+        )
     }
 
     restoreTarget?.let { backup ->
@@ -911,5 +939,350 @@ private fun formatLampacBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> String.format("%.1f MiB", bytes / (1024.0 * 1024.0))
     bytes >= 1024L -> String.format("%.1f KiB", bytes / 1024.0)
     else -> "$bytes B"
+}
+
+
+@Composable
+private fun GlobalProxyProfilesDialog(
+    initialProfiles: String,
+    onDismiss: () -> Unit,
+    onApply: (String) -> Unit
+) {
+    var profiles by remember(initialProfiles) {
+        mutableStateOf(
+            runCatching { JSONArray(initialProfiles) }.getOrElse { JSONArray() }
+                .toString(2)
+        )
+    }
+    val array = remember(profiles) {
+        runCatching { JSONArray(profiles) }.getOrNull()
+    }
+    var editorInitial by remember { mutableStateOf<String?>(null) }
+    var editorIndex by remember { mutableStateOf<Int?>(null) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Глобальные профили прокси", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                Text(
+                    "Lampac применяет профиль, когда адрес запроса совпадает с регулярным выражением pattern. Каждый профиль содержит список серверов-прокси.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            editorIndex = null
+                            editorInitial = JSONObject()
+                                .put("name", "Proxy-${(array?.length() ?: 0) + 1}")
+                                .put("pattern", "")
+                                .put("list", JSONArray())
+                                .put("useAuth", false)
+                                .put("BypassOnLocal", false)
+                                .put("maxRequestError", 2)
+                                .toString(2)
+                        }
+                    ) { Text("Добавить профиль") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Отмена") }
+                    Button(
+                        enabled = array != null && validationError == null,
+                        onClick = { onApply(profiles) }
+                    ) { Text("Применить") }
+                }
+                validationError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (array == null) {
+                    Text("Список globalproxy содержит некорректный JSON.",
+                        color = MaterialTheme.colorScheme.error)
+                } else if (array.length() == 0) {
+                    Text("Профили не добавлены. Общий прокси и настройки провайдеров остаются без изменений.")
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        (0 until array.length()).forEach { index ->
+                            val profile = array.optJSONObject(index)
+                            if (profile == null) {
+                                Text("Профиль #${index + 1}: некорректная запись",
+                                    color = MaterialTheme.colorScheme.error)
+                            } else {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            profile.optString("name").ifBlank { "Без имени" },
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            "Правило: ${profile.optString("pattern").ifBlank { "не задано" }}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            "Серверов: ${profile.optJSONArray("list")?.length() ?: 0}" +
+                                                if (profile.optBoolean("useAuth")) " • авторизация" else "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    editorIndex = index
+                                                    editorInitial = profile.toString(2)
+                                                }
+                                            ) { Text("Изменить") }
+                                            TextButton(
+                                                onClick = {
+                                                    val updated = JSONArray()
+                                                    (0 until array.length()).forEach { item ->
+                                                        if (item != index) updated.put(array.opt(item))
+                                                    }
+                                                    profiles = updated.toString(2)
+                                                    validationError = null
+                                                }
+                                            ) { Text("Удалить") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editorInitial?.let { initial ->
+        ProxyProfileEditorDialog(
+            initialProfile = initial,
+            existingNames = (0 until (array?.length() ?: 0))
+                .filter { it != editorIndex }
+                .mapNotNull { array?.optJSONObject(it)?.optString("name") },
+            onDismiss = {
+                editorInitial = null
+                editorIndex = null
+            },
+            onSave = { serialized ->
+                val profile = JSONObject(serialized)
+                val updated = JSONArray()
+                val current = array ?: JSONArray()
+                var inserted = false
+                (0 until current.length()).forEach { index ->
+                    if (index == editorIndex) {
+                        updated.put(profile)
+                        inserted = true
+                    } else {
+                        updated.put(current.opt(index))
+                    }
+                }
+                if (!inserted) updated.put(profile)
+                profiles = updated.toString(2)
+                validationError = null
+                editorInitial = null
+                editorIndex = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProxyProfileEditorDialog(
+    initialProfile: String,
+    existingNames: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val initial = remember(initialProfile) { JSONObject(initialProfile) }
+    var name by remember(initialProfile) { mutableStateOf(initial.optString("name")) }
+    var pattern by remember(initialProfile) { mutableStateOf(initial.optString("pattern")) }
+    var listText by remember(initialProfile) {
+        mutableStateOf(
+            (0 until (initial.optJSONArray("list")?.length() ?: 0))
+                .mapNotNull { initial.optJSONArray("list")?.optString(it) }
+                .joinToString("\n")
+        )
+    }
+    var useAuth by remember(initialProfile) { mutableStateOf(initial.optBoolean("useAuth")) }
+    var username by remember(initialProfile) { mutableStateOf(initial.optString("username")) }
+    var password by remember(initialProfile) { mutableStateOf(initial.optString("password")) }
+    var bypassLocal by remember(initialProfile) { mutableStateOf(initial.optBoolean("BypassOnLocal")) }
+    var maxRequestError by remember(initialProfile) {
+        mutableStateOf(initial.optInt("maxRequestError", 2).toString())
+    }
+    var refreshUri by remember(initialProfile) { mutableStateOf(initial.optString("refresh_uri")) }
+    var validationError by remember(initialProfile) { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .padding(horizontal = 44.dp, vertical = 16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Параметры прокси-профиля", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Имя профиля") }
+                )
+                OutlinedTextField(
+                    value = pattern,
+                    onValueChange = { pattern = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Regex правила URL") },
+                    supportingText = { Text("Пример: \\.example\\.com") }
+                )
+                OutlinedTextField(
+                    value = listText,
+                    onValueChange = { listText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 7,
+                    label = { Text("Прокси-серверы, по одному на строку") },
+                    supportingText = { Text("Например: http://127.0.0.1:8080") }
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Использовать логин и пароль", modifier = Modifier.weight(1f))
+                    Switch(checked = useAuth, onCheckedChange = { useAuth = it })
+                }
+                if (useAuth) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Логин прокси") }
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        label = { Text("Пароль прокси") }
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Обход локальных адресов", modifier = Modifier.weight(1f))
+                    Switch(checked = bypassLocal, onCheckedChange = { bypassLocal = it })
+                }
+                OutlinedTextField(
+                    value = maxRequestError,
+                    onValueChange = { maxRequestError = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("Ошибок до смены прокси") }
+                )
+                OutlinedTextField(
+                    value = refreshUri,
+                    onValueChange = { refreshUri = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("URL обновления списка (необязательно)") }
+                )
+                validationError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val urls = listText.lineSequence().map { it.trim() }
+                                .filter { it.isNotEmpty() }.toList()
+                            val regexValid = runCatching { Regex(pattern) }.isSuccess
+                            val duplicate = existingNames.any { it.equals(name.trim(), ignoreCase = true) }
+                            val uriValid = urls.all { value ->
+                                runCatching {
+                                    val uri = java.net.URI(value)
+                                    uri.isAbsolute && uri.scheme.lowercase() in setOf("http", "https")
+                                }.getOrDefault(false)
+                            }
+                            val error = when {
+                                name.isBlank() -> "Укажи имя профиля."
+                                duplicate -> "Профиль с таким именем уже существует."
+                                pattern.isBlank() -> "Укажи регулярное выражение для адресов."
+                                !regexValid -> "Регулярное выражение содержит ошибку."
+                                urls.isEmpty() -> "Добавь хотя бы один прокси-сервер."
+                                !uriValid -> "Используй абсолютные HTTP/HTTPS адреса прокси."
+                                useAuth && (username.isBlank() || password.isBlank()) ->
+                                    "Для авторизации нужны логин и пароль."
+                                maxRequestError.toIntOrNull() !in 1..100 ->
+                                    "Порог ошибок должен быть от 1 до 100."
+                                refreshUri.isNotBlank() && !refreshUri.startsWith("https://", true) ->
+                                    "URL обновления должен начинаться с HTTPS."
+                                else -> null
+                            }
+                            if (error != null) {
+                                validationError = error
+                            } else {
+                                val updated = JSONObject(initial.toString())
+                                    .put("name", name.trim())
+                                    .put("pattern", pattern.trim())
+                                    .put("list", JSONArray(urls))
+                                    .put("useAuth", useAuth)
+                                    .put("username", username.trim())
+                                    .put("password", password)
+                                    .put("BypassOnLocal", bypassLocal)
+                                    .put("maxRequestError", maxRequestError.toInt())
+                                if (refreshUri.isBlank()) updated.remove("refresh_uri")
+                                else updated.put("refresh_uri", refreshUri.trim())
+                                onSave(updated.toString(2))
+                            }
+                        }
+                    ) { Text("Сохранить профиль") }
+                    TextButton(onClick = onDismiss) { Text("Отмена") }
+                }
+            }
+        }
+    }
 }
 
