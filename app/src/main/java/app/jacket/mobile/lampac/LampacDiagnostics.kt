@@ -5,6 +5,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URL
 import kotlin.system.measureTimeMillis
 
@@ -37,10 +39,34 @@ object LampacDiagnostics {
         "TorrServer UI" to "/ts/"
     )
 
-    suspend fun runChecks(): List<LampacDiagnosticResult> = coroutineScope {
-        endpoints.map { (title, path) ->
+    suspend fun runChecks(torrServerPort: Int = 9085): List<LampacDiagnosticResult> = coroutineScope {
+        val routeChecks = endpoints.map { (title, path) ->
             async(Dispatchers.IO) { checkEndpoint(title, path) }
-        }.awaitAll()
+        }
+        (routeChecks + async(Dispatchers.IO) { checkTorrServerProcess(torrServerPort) }).awaitAll()
+    }
+
+    private fun checkTorrServerProcess(port: Int): LampacDiagnosticResult {
+        val startedAt = System.nanoTime()
+        val available = runCatching {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress("127.0.0.1", port), CONNECT_TIMEOUT_MS)
+            }
+            true
+        }.getOrDefault(false)
+        val elapsed = (System.nanoTime() - startedAt) / 1_000_000L
+        return LampacDiagnosticResult(
+            title = "Процесс TorrServer",
+            path = "127.0.0.1:" + port,
+            available = available,
+            httpCode = null,
+            elapsedMillis = elapsed,
+            details = if (available) {
+                "Порт открыт: TorrServer принимает TCP-подключения"
+            } else {
+                "Порт закрыт: дочерний TorrServer не запущен, завершился или использует другой порт"
+            }
+        )
     }
 
     private fun checkEndpoint(title: String, path: String): LampacDiagnosticResult {
@@ -71,7 +97,7 @@ object LampacDiagnostics {
                     status in 300..399 -> "Маршрут перенаправляет на другой адрес"
                     status == 404 -> "Маршрут не найден: модуль может быть выключен"
                     status in 500..599 && title == "TorrServer UI" ->
-                        "HTTP 500: Lampac не может проксировать запрос к дочернему TorrServer. Проверьте запуск бинарника и его архитектуру."
+                        "HTTP 500: прокси Lampac не получил корректный ответ от TorrServer. Смотрите отдельную проверку процесса ниже."
                     status in 500..599 -> "Внутренняя ошибка сервера"
                     else -> "HTTP $status"
                 }
