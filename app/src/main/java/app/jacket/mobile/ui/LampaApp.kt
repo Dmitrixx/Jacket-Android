@@ -83,6 +83,7 @@ fun LampaApp(onExit: () -> Unit) {
     var moduleList by remember { mutableStateOf(emptyList<LampacModuleInfo>()) }
     var enabledModuleIds by remember { mutableStateOf(emptySet<String>()) }
     var trackersVisible by remember { mutableStateOf(false) }
+    var professionalSettingsVisible by remember { mutableStateOf(false) }
     var trackerLoading by remember { mutableStateOf(false) }
     var trackerSaving by remember { mutableStateOf(false) }
     var trackerError by remember { mutableStateOf<String?>(null) }
@@ -259,6 +260,15 @@ fun LampaApp(onExit: () -> Unit) {
                             }
                         ) {
                             Text("Выбрать загружаемые модули")
+                        }
+                        TextButton(
+                            enabled = !busy && !moduleSaving && !trackerSaving && !lampaUpdating,
+                            onClick = {
+                                settingsVisible = false
+                                professionalSettingsVisible = true
+                            }
+                        ) {
+                            Text("Профессиональное управление Lampac")
                         }
                         Text(
                             "Ненужные модули можно отключить: они будут исключены из компиляции при следующем запуске Lampac.",
@@ -829,6 +839,16 @@ fun LampaApp(onExit: () -> Unit) {
                         }
                     ) { Text("Отмена") }
                 }
+            }
+        )
+    }
+
+    if (professionalSettingsVisible) {
+        LampacProfessionalSettingsDialog(
+            serverRunning = runtime.phase == LampacRuntimePhase.RUNNING,
+            onDismiss = {
+                professionalSettingsVisible = false
+                settingsVisible = true
             }
         )
     }
