@@ -994,14 +994,16 @@ class LampacRuntimeInstaller(context: android.content.Context) {
     /** Import the user\'s Lampac settings without changing the private listener. */
     /** Read tracker authentication profiles for the native Lampa settings menu. */
     fun readTrackerSettings(): List<LampacTrackerAuth> =
-        LampacTrackerConfig.read(readInitConfig())
+        LampacTrackerConfig.read(configRepository().read().content)
 
-    /** Save tracker logins/passwords while preserving unrelated Lampac settings. */
+    /** Save tracker credentials through revision checking and an automatic private backup. */
     fun saveTrackerSettings(settings: List<LampacTrackerAuth>): File {
         check(isInstalled()) { "Сначала установите встроенный Lampac" }
-        val serverDirectory = File(host.debianRootfsDir, "opt/lampac")
-        val updated = LampacTrackerConfig.update(readInitConfig(), settings)
-        return LampacEmbeddedConfig.importInitConfig(serverDirectory, updated)
+        val repository = configRepository()
+        val current = repository.read()
+        val updated = LampacTrackerConfig.update(current.content, settings)
+        repository.save(updated, current.sha256)
+        return File(File(host.debianRootfsDir, "opt/lampac"), LampacConfigRepository.CONFIG_FILE_NAME)
     }
 
     /** Discover modules and read their effective enabled state from init.conf. */
@@ -1010,7 +1012,7 @@ class LampacRuntimeInstaller(context: android.content.Context) {
         val serverDirectory = File(host.debianRootfsDir, "opt/lampac")
         LampacCoreModuleManifestPolicy.applyDefaultModuleManifestPolicy(serverDirectory)
         val modules = LampacModuleCatalog.discover(serverDirectory)
-        val config = readInitConfig()
+        val config = configRepository().read().content
         return LampacModuleSettings(
             modules = modules,
             enabledModuleIds = LampacEmbeddedConfig.readEnabledModules(config, modules)
@@ -1023,19 +1025,59 @@ class LampacRuntimeInstaller(context: android.content.Context) {
         val serverDirectory = File(host.debianRootfsDir, "opt/lampac")
         LampacCoreModuleManifestPolicy.applyDefaultModuleManifestPolicy(serverDirectory)
         val modules = LampacModuleCatalog.discover(serverDirectory)
+        val repository = configRepository()
+        val current = repository.read()
         val updated = LampacEmbeddedConfig.prepareModuleSelection(
-            content = readInitConfig(),
+            content = current.content,
             enabledModuleIds = enabledModuleIds,
             modules = modules
         )
-        return LampacEmbeddedConfig.importInitConfig(serverDirectory, updated)
+        repository.save(updated, current.sha256)
+        return File(serverDirectory, LampacConfigRepository.CONFIG_FILE_NAME)
+    }
+
+    /** Read the full expert configuration with a revision token for safe edits. */
+    fun readProfessionalConfig(): LampacConfigSnapshot {
+        check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        return configRepository().read()
+    }
+
+    /** Save expert edits only when the configuration has not changed in the background. */
+    fun saveProfessionalConfig(content: String, expectedSha256: String): LampacConfigSnapshot {
+        check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        return configRepository().save(content, expectedSha256)
+    }
+
+    fun listConfigBackups(): List<LampacConfigBackup> {
+        check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        return configRepository().listBackups()
+    }
+
+    fun restoreConfigBackup(fileName: String, expectedCurrentSha256: String): LampacConfigSnapshot {
+        check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        return configRepository().restore(fileName, expectedCurrentSha256)
+    }
+
+    fun deleteConfigBackup(fileName: String) {
+        check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        configRepository().deleteBackup(fileName)
     }
 
     fun importInitConfig(content: String): File {
         check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        LampacCoreModuleManifestPolicy.applyDefaultModuleManifestPolicy(
+            File(host.debianRootfsDir, "opt/lampac")
+        )
+        val repository = configRepository()
+        val current = repository.read()
+        repository.save(content, current.sha256)
+        return File(File(host.debianRootfsDir, "opt/lampac"), LampacConfigRepository.CONFIG_FILE_NAME)
+    }
+
+    private fun configRepository(): LampacConfigRepository {
         val serverDirectory = File(host.debianRootfsDir, "opt/lampac")
-        LampacCoreModuleManifestPolicy.applyDefaultModuleManifestPolicy(serverDirectory)
-        return LampacEmbeddedConfig.importInitConfig(serverDirectory, content)
+        val backupDirectory = File(appContext.filesDir, "lampac/config-backups")
+        return LampacConfigRepository(serverDirectory, backupDirectory)
     }
 
     suspend fun install(
