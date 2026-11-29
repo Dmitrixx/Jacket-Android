@@ -22,6 +22,31 @@ class LampacEmbeddedConfigTest {
         assertEquals(listOf("--no-sandbox"), config.getJSONObject("chromium").getJSONArray("Args").toStrings())
         assertTrue(config.getJSONObject("openstat").getBoolean("enable"))
         assertTrue(config.getJSONObject("gst").getBoolean("enable"))
+        val torrServer = config.getJSONObject("TorrServer")
+        assertEquals("MatriX.135", torrServer.getString("releases"))
+        assertEquals("ts", torrServer.getString("defaultPasswd"))
+        assertEquals(9085, torrServer.getInt("tsport"))
+        assertTrue(torrServer.getBoolean("checkfile"))
+    }
+
+    @Test
+    fun torrServerDefaultsAreExposedWithoutOverwritingUserValues() {
+        val config = JSONObject().put(
+            "TorrServer",
+            JSONObject()
+                .put("tsport", 10001)
+                .put("defaultPasswd", "my-password")
+        )
+
+        assertTrue(LampacEmbeddedConfig.ensureTorrServerDefaults(config))
+        val torrServer = config.getJSONObject("TorrServer")
+        assertEquals(10001, torrServer.getInt("tsport"))
+        assertEquals("my-password", torrServer.getString("defaultPasswd"))
+        assertEquals("MatriX.135", torrServer.getString("releases"))
+        assertFalse(torrServer.getBoolean("rdb"))
+        assertEquals(0, torrServer.getInt("group"))
+        assertTrue(torrServer.getBoolean("checkfile"))
+        assertFalse(LampacEmbeddedConfig.ensureTorrServerDefaults(config))
     }
 
     @Test
