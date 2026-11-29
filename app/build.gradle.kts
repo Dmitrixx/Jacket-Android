@@ -81,8 +81,8 @@ android {
         applicationId = "app.jacket.mobile"
         minSdk = 28
         targetSdk = 35
-        versionCode = 81
-        versionName = "3.0.56"
+        versionCode = 82
+        versionName = "3.0.57"
         buildConfigField("boolean", "PERSISTENT_SIGNING_CONFIGURED", hasReleaseSigning.toString())
         vectorDrawables { useSupportLibrary = true }
         ndk {
