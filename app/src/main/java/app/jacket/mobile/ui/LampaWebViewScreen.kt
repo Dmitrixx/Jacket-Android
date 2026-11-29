@@ -607,7 +607,6 @@ private class LampaAndroidBridge(
         val handlers = runCatching {
             context.packageManager.queryIntentActivities(playerIntent, 0)
         }.getOrDefault(emptyList())
-        if (handlers.isEmpty()) return false
 
         // ViMu requires its own file-list MIME type and asusfilelist extras.
         // This mirrors the supported integration contract in the official Lampa Android app.
@@ -674,10 +673,23 @@ private class LampaAndroidBridge(
         } else {
             emptyList()
         }
-        val chooser = Intent.createChooser(playerIntent, "Выберите видеоплеер").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (vimuIntents.isNotEmpty()) {
-                putExtra(Intent.EXTRA_INITIAL_INTENTS, vimuIntents.toTypedArray())
+        // Some TV builds of ViMu register only the app-specific file-list MIME
+        // type, not video/*. In that case use the first ViMu intent as the chooser
+        // primary action instead of returning to Lampa's HTML5 player.
+        if (handlers.isEmpty() && vimuIntents.isEmpty()) return false
+        val chooser = if (handlers.isNotEmpty()) {
+            Intent.createChooser(playerIntent, "Выберите видеоплеер").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (vimuIntents.isNotEmpty()) {
+                    putExtra(Intent.EXTRA_INITIAL_INTENTS, vimuIntents.toTypedArray())
+                }
+            }
+        } else {
+            Intent.createChooser(vimuIntents.first(), "Выберите видеоплеер").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (vimuIntents.size > 1) {
+                    putExtra(Intent.EXTRA_INITIAL_INTENTS, vimuIntents.drop(1).toTypedArray())
+                }
             }
         }
         mainHandler.post {
