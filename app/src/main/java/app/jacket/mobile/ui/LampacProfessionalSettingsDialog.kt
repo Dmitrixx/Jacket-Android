@@ -613,22 +613,30 @@ fun LampacProfessionalSettingsDialog(
                                     } else {
                                         when (event.key) {
                                             Key.DirectionDown -> {
-                                                scope.launch {
-                                                    diagnosticsScrollState.animateScrollTo(
-                                                        (diagnosticsScrollState.value + 420)
-                                                            .coerceAtMost(diagnosticsScrollState.maxValue)
-                                                    )
+                                                if (diagnosticsScrollState.value >= diagnosticsScrollState.maxValue) {
+                                                    false
+                                                } else {
+                                                    scope.launch {
+                                                        diagnosticsScrollState.animateScrollTo(
+                                                            (diagnosticsScrollState.value + 420)
+                                                                .coerceAtMost(diagnosticsScrollState.maxValue)
+                                                        )
+                                                    }
+                                                    true
                                                 }
-                                                true
                                             }
                                             Key.DirectionUp -> {
-                                                scope.launch {
-                                                    diagnosticsScrollState.animateScrollTo(
-                                                        (diagnosticsScrollState.value - 420)
-                                                            .coerceAtLeast(0)
-                                                    )
+                                                if (diagnosticsScrollState.value <= 0) {
+                                                    false
+                                                } else {
+                                                    scope.launch {
+                                                        diagnosticsScrollState.animateScrollTo(
+                                                            (diagnosticsScrollState.value - 420)
+                                                                .coerceAtLeast(0)
+                                                        )
+                                                    }
+                                                    true
                                                 }
-                                                true
                                             }
                                             else -> false
                                         }
