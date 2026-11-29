@@ -47,6 +47,16 @@ object LampacEmbeddedConfig {
         .put("openstat", JSONObject().put("enable", true))
         .put("gst", JSONObject().put("enable", true))
         .put(
+            "TorrServer",
+            JSONObject()
+                .put("releases", "MatriX.135")
+                .put("rdb", false)
+                .put("defaultPasswd", "ts")
+                .put("tsport", 9085)
+                .put("group", 0)
+                .put("checkfile", true)
+        )
+        .put(
             "JacRed",
             JSONObject()
                 .put("typesearch", "jackett")
@@ -105,10 +115,11 @@ object LampacEmbeddedConfig {
         val clientPluginsChanged = ensureDefaultClientPlugins(config)
         val customPluginsChanged = ensureDefaultCustomPlugins(config)
         val gstChanged = ensureGStreamerDefaults(config)
+        val torrServerChanged = ensureTorrServerDefaults(config)
         val providersChanged = ensureProviderDefaults(config)
         if (!modulesChanged && !listenerChanged && !browserChanged &&
             !jacredChanged && !clientPluginsChanged && !customPluginsChanged &&
-            !gstChanged && !providersChanged
+            !gstChanged && !torrServerChanged && !providersChanged
         ) return target
 
         writeConfigAtomically(target, config.toString(2))
@@ -123,10 +134,11 @@ object LampacEmbeddedConfig {
         val clientPluginsChanged = ensureDefaultClientPlugins(config)
         val customPluginsChanged = ensureDefaultCustomPlugins(config)
         val gstChanged = ensureGStreamerDefaults(config)
+        val torrServerChanged = ensureTorrServerDefaults(config)
         val providersChanged = ensureProviderDefaults(config)
         return listenerChanged || modulesChanged || browserChanged ||
             jacredChanged || clientPluginsChanged || customPluginsChanged ||
-            gstChanged || providersChanged
+            gstChanged || torrServerChanged || providersChanged
     }
 
     /**
@@ -218,6 +230,44 @@ object LampacEmbeddedConfig {
         val before = gst.toString()
         if (!gst.has("enable")) gst.put("enable", true)
         return before != gst.toString()
+    }
+
+    /**
+     * Expose TorrServer's real ModuleConf settings in the professional editor.
+     * Values mirror Modules/TorrServer/ModInit.cs updateConf() and never
+     * overwrite an existing user choice.
+     */
+    internal fun ensureTorrServerDefaults(config: JSONObject): Boolean {
+        var changed = false
+        val torrServer = config.optJSONObject("TorrServer") ?: JSONObject().also {
+            config.put("TorrServer", it)
+            changed = true
+        }
+        if (!torrServer.has("releases")) {
+            torrServer.put("releases", "MatriX.135")
+            changed = true
+        }
+        if (!torrServer.has("rdb")) {
+            torrServer.put("rdb", false)
+            changed = true
+        }
+        if (!torrServer.has("defaultPasswd")) {
+            torrServer.put("defaultPasswd", "ts")
+            changed = true
+        }
+        if (!torrServer.has("tsport")) {
+            torrServer.put("tsport", 9085)
+            changed = true
+        }
+        if (!torrServer.has("group")) {
+            torrServer.put("group", 0)
+            changed = true
+        }
+        if (!torrServer.has("checkfile")) {
+            torrServer.put("checkfile", true)
+            changed = true
+        }
+        return changed
     }
     /**
      * Provider defaults that need an Android-safe/current endpoint. Do not replace
