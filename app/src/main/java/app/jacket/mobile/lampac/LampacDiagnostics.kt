@@ -1,5 +1,9 @@
 package app.jacket.mobile.lampac
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.system.measureTimeMillis
@@ -32,8 +36,10 @@ object LampacDiagnostics {
         "TorrServer UI" to "/ts/"
     )
 
-    fun runChecks(): List<LampacDiagnosticResult> = endpoints.map { (title, path) ->
-        checkEndpoint(title, path)
+    suspend fun runChecks(): List<LampacDiagnosticResult> = coroutineScope {
+        endpoints.map { (title, path) ->
+            async(Dispatchers.IO) { checkEndpoint(title, path) }
+        }.awaitAll()
     }
 
     private fun checkEndpoint(title: String, path: String): LampacDiagnosticResult {
