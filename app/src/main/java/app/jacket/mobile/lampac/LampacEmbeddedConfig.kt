@@ -126,6 +126,24 @@ object LampacEmbeddedConfig {
         return target
     }
 
+    /**
+     * Ensure the expert editor exposes the module defaults even before the
+     * Lampac runtime has been started after an APK update.
+     */
+    fun ensureTorrServerProfessionalConfig(serverDirectory: File) {
+        require(serverDirectory.isDirectory) { "Путь Lampac не является каталогом" }
+        val target = File(serverDirectory, "init.conf")
+        require(target.isFile) { "init.conf Lampac не найден" }
+        val config = try {
+            JSONObject(target.readText(Charsets.UTF_8))
+        } catch (error: Exception) {
+            throw IOException("Не удалось прочитать init.conf Lampac", error)
+        }
+        if (ensureTorrServerDefaults(config)) {
+            writeConfigAtomically(target, config.toString(2))
+        }
+    }
+
     internal fun ensureAndroidModules(config: JSONObject): Boolean {
         val listenerChanged = ensureLocalListener(config)
         val modulesChanged = ensureFullModuleSet(config)
