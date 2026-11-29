@@ -98,6 +98,36 @@ class LampacConfigRepositoryTest {
         }
     }
 
+    @Test
+    fun globalProxyProfilesSurviveTransactionalConfigurationSave() {
+        withRepository { _, _, repository ->
+            val initial = repository.read()
+            val profile = JSONObject()
+                .put("name", "UK-RU")
+                .put("pattern", "\\.example\\.com")
+                .put("list", org.json.JSONArray(listOf("http://127.0.0.1:8080")))
+                .put("useAuth", true)
+                .put("username", "proxy-user")
+                .put("password", "proxy-pass")
+                .put("BypassOnLocal", true)
+                .put("maxRequestError", 3)
+            val updated = JSONObject(initial.content)
+                .put("globalproxy", org.json.JSONArray().put(profile))
+
+            val saved = repository.save(updated.toString(), initial.sha256)
+            val restored = JSONObject(saved.content).getJSONArray("globalproxy").getJSONObject(0)
+
+            assertEquals("UK-RU", restored.getString("name"))
+            assertEquals("\\.example\\.com", restored.getString("pattern"))
+            assertEquals("http://127.0.0.1:8080", restored.getJSONArray("list").getString(0))
+            assertEquals("proxy-user", restored.getString("username"))
+            assertEquals("proxy-pass", restored.getString("password"))
+            assertTrue(restored.getBoolean("BypassOnLocal"))
+            assertEquals(3, restored.getInt("maxRequestError"))
+            assertEquals(1, repository.listBackups().size)
+        }
+    }
+
     private fun withRepository(block: (File, File, LampacConfigRepository) -> Unit) {
         val root = Files.createTempDirectory("lampac-config-repository").toFile()
         val server = File(root, "server").apply { mkdirs() }

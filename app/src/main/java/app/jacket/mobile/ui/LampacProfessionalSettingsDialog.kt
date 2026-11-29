@@ -86,6 +86,7 @@ fun LampacProfessionalSettingsDialog(
     var deleteTarget by remember { mutableStateOf<LampacConfigBackup?>(null) }
     var diagnosticResults by remember { mutableStateOf(emptyList<LampacDiagnosticResult>()) }
     var diagnosticsLoading by remember { mutableStateOf(false) }
+    var diagnosticsError by remember { mutableStateOf<String?>(null) }
     var proxyProfilesVisible by remember { mutableStateOf(false) }
 
     fun loadConfig() {
@@ -112,8 +113,12 @@ fun LampacProfessionalSettingsDialog(
             val result = withContext(Dispatchers.IO) {
                 runCatching { LampacDiagnostics.runChecks() }
             }
-            result.onSuccess { diagnosticResults = it }
-                .onFailure { error = it.message ?: "Не удалось выполнить проверку Lampac" }
+            result.onSuccess {
+                diagnosticResults = it
+                diagnosticsError = null
+            }.onFailure {
+                diagnosticsError = it.message ?: "Не удалось выполнить проверку Lampac"
+            }
             diagnosticsLoading = false
         }
     }
@@ -563,7 +568,7 @@ fun LampacProfessionalSettingsDialog(
                             }
                         }
                     }
-                    error?.let {
+                    diagnosticsError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -1243,7 +1248,7 @@ private fun ProxyProfileEditorDialog(
                             val uriValid = urls.all { value ->
                                 runCatching {
                                     val uri = java.net.URI(value)
-                                    uri.isAbsolute && uri.scheme?.lowercase() in setOf("http", "https")
+                                    uri.isAbsolute && (uri.scheme.equals("http", true) || uri.scheme.equals("https", true))
                                 }.getOrDefault(false)
                             }
                             val error = when {
@@ -1259,7 +1264,7 @@ private fun ProxyProfileEditorDialog(
                                     "Порог ошибок должен быть от 1 до 100."
                                 refreshUri.isNotBlank() && runCatching {
                                     val uri = java.net.URI(refreshUri.trim())
-                                    !uri.isAbsolute || uri.scheme?.lowercase() !in setOf("http", "https")
+                                    !uri.isAbsolute || !(uri.scheme.equals("http", true) || uri.scheme.equals("https", true))
                                 }.getOrDefault(true) ->
                                     "URL обновления должен быть абсолютным HTTP или HTTPS адресом."
                                 else -> null
