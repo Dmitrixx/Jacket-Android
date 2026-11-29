@@ -6,6 +6,13 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="video/*" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.gtvbox.filelist" />
+        </intent>
+        <package android:name="net.gtvbox.videoplayer" />
+        <package android:name="net.gtvbox.vimuhd" />
+        <package android:name="net.gtvbox.vimu" />
     </queries>
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
