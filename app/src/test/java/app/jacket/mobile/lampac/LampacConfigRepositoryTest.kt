@@ -88,31 +88,26 @@ class LampacConfigRepositoryTest {
 
     @Test
     fun backupRestoreRejectsTraversalAndIgnoresMalformedBackupFiles() {
-        withRepository { _, repository ->
+        withRepository { _, backupDir, repository ->
             val error = runCatching {
                 repository.restore("../init.conf", repository.read().sha256)
             }.exceptionOrNull()
             assertTrue(error is IllegalArgumentException)
 
-            val backupDir = File(repositoryRoot, "backups")
-            backupDir.mkdirs()
             File(backupDir, "init-0000000000000-deadbeef.json").writeText("{broken")
             assertFalse(repository.listBackups().any { it.fileName.contains("deadbeef") })
         }
     }
 
-    private fun withRepository(block: (File, LampacConfigRepository) -> Unit) {
+    private fun withRepository(block: (File, File, LampacConfigRepository) -> Unit) {
         val root = Files.createTempDirectory("lampac-config-repository").toFile()
-        repositoryRoot = root
         val server = File(root, "server").apply { mkdirs() }
         val backups = File(root, "private/backups")
         File(server, "init.conf").writeText(LampacEmbeddedConfig.buildJson())
         try {
-            block(server, LampacConfigRepository(server, backups))
+            block(server, backups, LampacConfigRepository(server, backups))
         } finally {
             root.deleteRecursively()
         }
     }
-
-    private var repositoryRoot = File(".")
 }

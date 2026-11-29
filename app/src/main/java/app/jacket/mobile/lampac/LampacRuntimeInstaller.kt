@@ -993,8 +993,10 @@ class LampacRuntimeInstaller(context: android.content.Context) {
 
     /** Import the user\'s Lampac settings without changing the private listener. */
     /** Read tracker authentication profiles for the native Lampa settings menu. */
-    fun readTrackerSettings(): List<LampacTrackerAuth> =
-        LampacTrackerConfig.read(configRepository().read().content)
+    fun readTrackerSettings(): List<LampacTrackerAuth> {
+        check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        return LampacTrackerConfig.read(configRepository().read().content)
+    }
 
     /** Save tracker credentials through revision checking and an automatic private backup. */
     fun saveTrackerSettings(settings: List<LampacTrackerAuth>): File {
