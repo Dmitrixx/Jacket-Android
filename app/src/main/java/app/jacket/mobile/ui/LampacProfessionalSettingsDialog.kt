@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
@@ -176,7 +177,7 @@ fun LampacProfessionalSettingsDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -199,208 +200,204 @@ fun LampacProfessionalSettingsDialog(
                     ) { Text("Закрыть") }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { selectedTab = "config" }) {
-                        Text(if (selectedTab == "config") "● Настройки" else "Настройки")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            if (selectedTab != "config" || snapshot == null || error != null) loadConfig()
+                            selectedTab = "config"
+                        }
+                    ) {
+                        Text(
+                            if (selectedTab == "config") "● Настройки" else "Настройки",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     TextButton(onClick = { selectedTab = "backups" }) {
-                        Text(if (selectedTab == "backups") "● Резервные копии" else "Резервные копии")
+                        Text(
+                            if (selectedTab == "backups") "● Резервные копии" else "Резервные копии",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     TextButton(onClick = { selectedTab = "diagnostics" }) {
-                        Text(if (selectedTab == "diagnostics") "● Диагностика" else "Диагностика")
+                        Text(
+                            if (selectedTab == "diagnostics") "● Диагностика" else "Диагностика",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
-                    Spacer(Modifier.weight(1f))
-                    if (selectedTab == "config" && original != null) {
+                }
+                if (selectedTab == "config" && original != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
                         TextButton(
                             enabled = !saving,
                             onClick = {
                                 clipboard.setText(AnnotatedString(editedConfig))
                                 notice = "Текущий init.conf скопирован в буфер обмена."
                             }
-                        ) { Text("Копировать конфигурацию") }
+                        ) { Text("Копировать конфигурацию", maxLines = 1, softWrap = false) }
                     }
                 }
                 HorizontalDivider()
 
-                if (loading) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text("Читаем данные Lampac…")
-                } else if (selectedTab == "config") {
-                    Text(
-                        "Изменения сохраняются в приватный init.conf. Неизвестные параметры и настройки сторонних модулей сохраняются. Перед каждой записью создаётся резервная копия.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text("Поиск параметра или источника") }
-                        )
-                        TextButton(
-                            onClick = {
-                                selectedCategory = "Все"
-                                search = ""
-                                loadConfig()
-                            },
-                            enabled = !saving
-                        ) { Text("Обновить") }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        categories.forEach { category ->
-                            TextButton(onClick = { selectedCategory = category }) {
-                                Text(if (selectedCategory == category) "[$category]" else category)
-                            }
-                        }
-                    }
-
-                    if (selectedCategory == "Прокси" && root != null) {
-                        Button(
-                            enabled = !saving,
-                            onClick = { proxyProfilesVisible = true }
-                        ) {
-                            Text("Управление профилями прокси")
-                        }
-                    }
-
-                    if (selectedCategory == "Видео" && root != null) {
-                        Button(
-                            enabled = !saving,
-                            onClick = { gstreamerSettingsVisible = true }
-                        ) {
-                            Text("Настройки видеоплеера и GStreamer")
-                        }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (loading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("Читаем данные Lampac…")
+                    } else if (selectedTab == "config") {
                         Text(
-                            "Профили меняют обработку HLS/fMP4. Перекодирование требует ресурсов; для большинства файлов оставляйте режим Copy.",
+                            "Изменения сохраняются в приватный init.conf. Неизвестные параметры и настройки сторонних модулей сохраняются. Перед каждой записью создаётся резервная копия.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-
-                    if (root == null) {
-                        Text("Конфигурация повреждена или содержит некорректный JSON.",
-                            color = MaterialTheme.colorScheme.error)
-                    } else if (matchingKeys.isEmpty()) {
-                        Text("По этому фильтру параметры не найдены.")
-                    } else {
-                        Column(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                label = { Text("Поиск параметра или источника") }
+                            )
+                            TextButton(
+                                onClick = {
+                                    selectedCategory = "Все"
+                                    search = ""
+                                    loadConfig()
+                                },
+                                enabled = !saving
+                            ) { Text("Обновить") }
+                        }
+    
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            matchingKeys.forEach { key ->
-                                val value = root.opt(key)
-                                when (value) {
-                                    is JSONObject -> JsonObjectSetting(
-                                        title = key,
-                                        value = value,
-                                        path = listOf(key),
-                                        depth = 0,
-                                        initiallyExpanded = search.isNotBlank(),
-                                        onChange = { path, newValue ->
-                                            editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
-                                        }
-                                    )
-                                    is JSONArray -> JsonArraySetting(
-                                        title = key,
-                                        value = value,
-                                        path = listOf(key),
-                                        onChange = { path, newValue ->
-                                            editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
-                                        }
-                                    )
-                                    else -> JsonScalarSetting(
-                                        title = key,
-                                        value = value,
-                                        path = listOf(key),
-                                        depth = 0,
-                                        onChange = { path, newValue ->
-                                            editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
-                                        }
-                                    )
+                            categories.forEach { category ->
+                                TextButton(onClick = { selectedCategory = category }) {
+                                    Text(if (selectedCategory == category) "[$category]" else category)
                                 }
                             }
                         }
-                    }
-
-                    if (restartRequired) {
-                        Text(
-                            "В изменённых параметрах есть настройки запуска. Для полного применения потребуется перезапуск Lampac.",
-                            color = MaterialTheme.colorScheme.tertiary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    } else {
-                        Text(
-                            "Обычные параметры init.conf Lampac перечитывает автоматически. Не все изменения требуют перезапуска.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    notice?.let {
-                        Text(it, color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    error?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            enabled = dirty && !saving && root != null && snapshot != null,
-                            onClick = {
-                                val contentToSave = root?.toString(2) ?: editedConfig
-                                val expectedRevision = snapshot?.sha256 ?: return@Button
-                                scope.launch {
-                                    saving = true
-                                    error = null
-                                    notice = null
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            LampacRuntimeInstaller(context)
-                                                .saveProfessionalConfig(contentToSave, expectedRevision)
-                                        }
+    
+                        if (selectedCategory == "Прокси" && root != null) {
+                            Button(
+                                enabled = !saving,
+                                onClick = { proxyProfilesVisible = true }
+                            ) {
+                                Text("Управление профилями прокси")
+                            }
+                        }
+    
+                        if (selectedCategory == "Видео" && root != null) {
+                            Button(
+                                enabled = !saving,
+                                onClick = { gstreamerSettingsVisible = true }
+                            ) {
+                                Text("Настройки видеоплеера и GStreamer")
+                            }
+                            Text(
+                                "Профили меняют обработку HLS/fMP4. Перекодирование требует ресурсов; для большинства файлов оставляйте режим Copy.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+    
+                        if (root == null) {
+                            Text("Конфигурация повреждена или содержит некорректный JSON.",
+                                color = MaterialTheme.colorScheme.error)
+                        } else if (matchingKeys.isEmpty()) {
+                            Text("По этому фильтру параметры не найдены.")
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                matchingKeys.forEach { key ->
+                                    val value = root.opt(key)
+                                    when (value) {
+                                        is JSONObject -> JsonObjectSetting(
+                                            title = key,
+                                            value = value,
+                                            path = listOf(key),
+                                            depth = 0,
+                                            initiallyExpanded = search.isNotBlank(),
+                                            onChange = { path, newValue ->
+                                                editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                            }
+                                        )
+                                        is JSONArray -> JsonArraySetting(
+                                            title = key,
+                                            value = value,
+                                            path = listOf(key),
+                                            onChange = { path, newValue ->
+                                                editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                            }
+                                        )
+                                        else -> JsonScalarSetting(
+                                            title = key,
+                                            value = value,
+                                            path = listOf(key),
+                                            depth = 0,
+                                            onChange = { path, newValue ->
+                                                editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                            }
+                                        )
                                     }
-                                    result.onSuccess { saved ->
-                                        snapshot = saved
-                                        editedConfig = saved.content
-                                        notice = if (restartRequired && serverRunning) {
-                                            "Сохранено. Для применения этих параметров перезапустите Lampac."
-                                        } else {
-                                            "Конфигурация сохранена. Lampac перечитает файл автоматически."
-                                        }
-                                    }.onFailure {
-                                        error = when (it) {
-                                            is LampacConfigConflictException ->
-                                                "Конфигурация изменилась в другом окне. Нажмите «Обновить», чтобы загрузить актуальные значения."
-                                            else -> it.message ?: "Не удалось сохранить конфигурацию"
-                                        }
-                                    }
-                                    saving = false
                                 }
                             }
-                        ) {
-                            Text(if (saving) "Сохранение…" else "Сохранить")
                         }
-                        if (serverRunning) {
+    
+                        if (restartRequired) {
+                            Text(
+                                "В изменённых параметрах есть настройки запуска. Для полного применения потребуется перезапуск Lampac.",
+                                color = MaterialTheme.colorScheme.tertiary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        } else {
+                            Text(
+                                "Обычные параметры init.conf Lampac перечитывает автоматически. Не все изменения требуют перезапуска.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        notice?.let {
+                            Text(it, color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+    
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Button(
                                 enabled = dirty && !saving && root != null && snapshot != null,
                                 onClick = {
@@ -409,6 +406,7 @@ fun LampacProfessionalSettingsDialog(
                                     scope.launch {
                                         saving = true
                                         error = null
+                                        notice = null
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
                                                 LampacRuntimeInstaller(context)
@@ -418,51 +416,161 @@ fun LampacProfessionalSettingsDialog(
                                         result.onSuccess { saved ->
                                             snapshot = saved
                                             editedConfig = saved.content
-                                            if (restartRequired) {
-                                                LampacRuntimeService.restart(context)
-                                                notice = "Конфигурация сохранена. Перезапуск Lampac запрошен."
+                                            notice = if (restartRequired && serverRunning) {
+                                                "Сохранено. Для применения этих параметров перезапустите Lampac."
                                             } else {
-                                                notice = "Конфигурация сохранена. Перезапуск не требуется."
+                                                "Конфигурация сохранена. Lampac перечитает файл автоматически."
                                             }
                                         }.onFailure {
                                             error = when (it) {
                                                 is LampacConfigConflictException ->
-                                                    "Конфигурация изменилась в другом окне. Сначала обновите данные."
+                                                    "Конфигурация изменилась в другом окне. Нажмите «Обновить», чтобы загрузить актуальные значения."
                                                 else -> it.message ?: "Не удалось сохранить конфигурацию"
                                             }
                                         }
                                         saving = false
                                     }
                                 }
-                            ) { Text("Сохранить и перезапустить") }
-                        }
-                        TextButton(
-                            enabled = !saving && dirty,
-                            onClick = {
-                                editedConfig = snapshot?.content.orEmpty()
-                                error = null
-                                notice = "Несохранённые изменения отменены."
+                            ) {
+                                Text(if (saving) "Сохранение…" else "Сохранить")
                             }
-                        ) { Text("Отменить изменения") }
-                    }
-                } else if (selectedTab == "backups") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                            if (serverRunning) {
+                                Button(
+                                    enabled = dirty && !saving && root != null && snapshot != null,
+                                    onClick = {
+                                        val contentToSave = root?.toString(2) ?: editedConfig
+                                        val expectedRevision = snapshot?.sha256 ?: return@Button
+                                        scope.launch {
+                                            saving = true
+                                            error = null
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    LampacRuntimeInstaller(context)
+                                                        .saveProfessionalConfig(contentToSave, expectedRevision)
+                                                }
+                                            }
+                                            result.onSuccess { saved ->
+                                                snapshot = saved
+                                                editedConfig = saved.content
+                                                if (restartRequired) {
+                                                    LampacRuntimeService.restart(context)
+                                                    notice = "Конфигурация сохранена. Перезапуск Lampac запрошен."
+                                                } else {
+                                                    notice = "Конфигурация сохранена. Перезапуск не требуется."
+                                                }
+                                            }.onFailure {
+                                                error = when (it) {
+                                                    is LampacConfigConflictException ->
+                                                        "Конфигурация изменилась в другом окне. Сначала обновите данные."
+                                                    else -> it.message ?: "Не удалось сохранить конфигурацию"
+                                                }
+                                            }
+                                            saving = false
+                                        }
+                                    }
+                                ) { Text("Сохранить и перезапустить") }
+                            }
+                            TextButton(
+                                enabled = !saving && dirty,
+                                onClick = {
+                                    editedConfig = snapshot?.content.orEmpty()
+                                    error = null
+                                    notice = "Несохранённые изменения отменены."
+                                }
+                            ) { Text("Отменить изменения") }
+                        }
+                    } else if (selectedTab == "backups") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Сохраняются последние 20 копий init.conf в закрытом каталоге приложения.",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = { loadBackups() }, enabled = !saving) {
+                                Text("Обновить список")
+                            }
+                        }
+                        if (backups.isEmpty()) {
+                            Text("Резервных копий пока нет. Первая появится после изменения конфигурации.")
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                backups.forEach { backup ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                DateFormat.getDateTimeInstance().format(Date(backup.createdAtMillis)),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                backup.fileName + " • " + formatLampacBytes(backup.sizeBytes),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            Text(
+                                                "SHA-256: " + backup.sha256.take(16) + "…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    enabled = !saving,
+                                                    onClick = { restoreTarget = backup }
+                                                ) { Text("Восстановить") }
+                                                TextButton(
+                                                    enabled = !saving,
+                                                    onClick = { deleteTarget = backup }
+                                                ) { Text("Удалить копию") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                        }
+                        notice?.let {
+                            Text(it, color = MaterialTheme.colorScheme.primary)
+                        }
+                    } else {
                         Text(
-                            "Сохраняются последние 20 копий init.conf в закрытом каталоге приложения.",
-                            modifier = Modifier.weight(1f),
+                            "Проверяются реальные локальные HTTP-маршруты Lampac. Ответы модулей не выводятся на экран, чтобы не раскрывать токены и другие данные.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(onClick = { loadBackups() }, enabled = !saving) {
-                            Text("Обновить список")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (diagnosticsLoading) "Проверяем сервер и модули…" else "Последняя проверка: ${diagnosticResults.size} маршрутов",
+                                modifier = Modifier.weight(1f),
+                                fontWeight = FontWeight.Medium
+                            )
+                            Button(
+                                enabled = !diagnosticsLoading && !saving,
+                                onClick = { runDiagnostics() }
+                            ) { Text(if (diagnosticResults.isEmpty()) "Проверить" else "Повторить") }
                         }
-                    }
-                    if (backups.isEmpty()) {
-                        Text("Резервных копий пока нет. Первая появится после изменения конфигурации.")
-                    } else {
+                        if (diagnosticsLoading) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -470,122 +578,51 @@ fun LampacProfessionalSettingsDialog(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            backups.forEach { backup ->
+                            diagnosticResults.forEach { check ->
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Column(
+                                    Row(
                                         modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            DateFormat.getDateTimeInstance().format(Date(backup.createdAtMillis)),
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            backup.fileName + " • " + formatLampacBytes(backup.sizeBytes),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Text(
-                                            "SHA-256: " + backup.sha256.take(16) + "…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                enabled = !saving,
-                                                onClick = { restoreTarget = backup }
-                                            ) { Text("Восстановить") }
-                                            TextButton(
-                                                enabled = !saving,
-                                                onClick = { deleteTarget = backup }
-                                            ) { Text("Удалить копию") }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(check.title, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                check.path,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                check.details,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (check.available) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                check.httpCode?.let { "HTTP $it" } ?: "Нет связи",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                if (check.httpCode == null) "—" else "${check.elapsedMillis} мс",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    error?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                    }
-                    notice?.let {
-                        Text(it, color = MaterialTheme.colorScheme.primary)
-                    }
-                } else {
-                    Text(
-                        "Проверяются реальные локальные HTTP-маршруты Lampac. Ответы модулей не выводятся на экран, чтобы не раскрывать токены и другие данные.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (diagnosticsLoading) "Проверяем сервер и модули…" else "Последняя проверка: ${diagnosticResults.size} маршрутов",
-                            modifier = Modifier.weight(1f),
-                            fontWeight = FontWeight.Medium
-                        )
-                        Button(
-                            enabled = !diagnosticsLoading && !saving,
-                            onClick = { runDiagnostics() }
-                        ) { Text(if (diagnosticResults.isEmpty()) "Проверить" else "Повторить") }
-                    }
-                    if (diagnosticsLoading) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        diagnosticResults.forEach { check ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(check.title, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            check.path,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            check.details,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (check.available) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            check.httpCode?.let { "HTTP $it" } ?: "Нет связи",
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            if (check.httpCode == null) "—" else "${check.elapsedMillis} мс",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                            }
+                        diagnosticsError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    diagnosticsError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+    
+    
                 }
 
                 if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
