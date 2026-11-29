@@ -1,6 +1,7 @@
 package app.jacket.mobile.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +80,8 @@ fun LampacProfessionalSettingsDialog(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val tabsFocusRequester = remember { FocusRequester() }
+    val diagnosticsScrollFocusRequester = remember { FocusRequester() }
+    val diagnosticsScrollState = rememberScrollState()
 
     var snapshot by remember { mutableStateOf<LampacConfigSnapshot?>(null) }
     var editedConfig by remember { mutableStateOf("") }
@@ -158,7 +165,10 @@ fun LampacProfessionalSettingsDialog(
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
             "backups" -> loadBackups()
-            "diagnostics" -> runDiagnostics()
+            "diagnostics" -> {
+                runDiagnostics()
+                diagnosticsScrollFocusRequester.requestFocus()
+            }
         }
     }
 
@@ -364,7 +374,7 @@ fun LampacProfessionalSettingsDialog(
                                             value = value,
                                             path = listOf(key),
                                             depth = 0,
-                                            initiallyExpanded = search.isNotBlank(),
+                                            initiallyExpanded = search.isNotBlank() || selectedCategory != "Все",
                                             onChange = { path, newValue ->
                                                 editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
                                             }
@@ -595,7 +605,36 @@ fun LampacProfessionalSettingsDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .focusRequester(diagnosticsScrollFocusRequester)
+                                .onPreviewKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) {
+                                        false
+                                    } else {
+                                        when (event.key) {
+                                            Key.DirectionDown -> {
+                                                scope.launch {
+                                                    diagnosticsScrollState.animateScrollTo(
+                                                        (diagnosticsScrollState.value + 420)
+                                                            .coerceAtMost(diagnosticsScrollState.maxValue)
+                                                    )
+                                                }
+                                                true
+                                            }
+                                            Key.DirectionUp -> {
+                                                scope.launch {
+                                                    diagnosticsScrollState.animateScrollTo(
+                                                        (diagnosticsScrollState.value - 420)
+                                                            .coerceAtLeast(0)
+                                                    )
+                                                }
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    }
+                                }
+                                .focusable()
+                                .verticalScroll(diagnosticsScrollState),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             diagnosticResults.forEach { check ->
@@ -786,7 +825,10 @@ private fun JsonObjectSetting(
     initiallyExpanded: Boolean,
     onChange: (List<String>, Any) -> Unit
 ) {
-    var expanded by remember(path.joinToString(".")) { mutableStateOf(initiallyExpanded) }
+    var expanded by remember(path.joinToString("."), initiallyExpanded) {
+        mutableStateOf(initiallyExpanded)
+    }
+    var focused by remember(path.joinToString(".")) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = if (depth == 0) MaterialTheme.colorScheme.surfaceVariant
@@ -797,13 +839,24 @@ private fun JsonObjectSetting(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (focused) 0.16f else 0f),
+                        RoundedCornerShape(6.dp)
+                    )
                     .clickable { expanded = !expanded }
                     .padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(if (expanded) "▾" else "▸")
                 Spacer(Modifier.width(8.dp))
-                Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (focused) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     value.length().toString() + " параметров",
                     style = MaterialTheme.typography.bodySmall,
@@ -929,6 +982,7 @@ private fun JsonArraySetting(
     onChange: (List<String>, Any) -> Unit
 ) {
     var expanded by remember(path.joinToString(".")) { mutableStateOf(false) }
+    var focused by remember(path.joinToString(".")) { mutableStateOf(false) }
     var draft by remember(path.joinToString("."), value.toString()) {
         mutableStateOf(value.toString(2))
     }
@@ -943,12 +997,23 @@ private fun JsonArraySetting(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (focused) 0.16f else 0f),
+                        RoundedCornerShape(6.dp)
+                    )
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(if (expanded) "▾" else "▸")
                 Spacer(Modifier.width(8.dp))
-                Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Medium,
+                    color = if (focused) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                )
                 Text(value.length().toString() + " элементов",
                     style = MaterialTheme.typography.bodySmall)
             }
