@@ -1041,6 +1041,9 @@ class LampacRuntimeInstaller(context: android.content.Context) {
     /** Read the full expert configuration with a revision token for safe edits. */
     fun readProfessionalConfig(): LampacConfigSnapshot {
         check(isInstalled()) { "Сначала установите встроенный Lampac" }
+        LampacEmbeddedConfig.ensureTorrServerProfessionalConfig(
+            File(host.debianRootfsDir, "opt/lampac")
+        )
         return configRepository().read()
     }
 
