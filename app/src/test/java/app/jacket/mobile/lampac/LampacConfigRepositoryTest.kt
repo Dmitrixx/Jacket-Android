@@ -5,7 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -13,7 +12,7 @@ import java.nio.file.Files
 class LampacConfigRepositoryTest {
     @Test
     fun saveCreatesPrivateBackupAndKeepsAndroidLoopbackListener() {
-        withRepository { server, repository ->
+        withRepository { _, _, repository ->
             val initial = repository.read()
             val edited = JSONObject(initial.content)
                 .put("Filmix", JSONObject().put("enable", false).put("token", "secret-token"))
