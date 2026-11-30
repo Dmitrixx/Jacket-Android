@@ -863,12 +863,103 @@ private class LampaAndroidBridge(
                 }
             }.getOrNull()
         }
-        // Keep the system's already-selected default application when one exists.
-        // If Android would normally show a resolver, select the first compatible
-        // handler instead of displaying a player menu on every playback.
-        val explicitPlayerIntents = (mxIntents + vimuIntents)
+        // Additional playlist contracts supported by official Lampa Android:
+        // DDD Player accepts Parcelable Uri[]; UPlayer accepts videoList/titleList;
+        // Media3 v3 expects indexed uri_N/title_N extras instead of the legacy arrays.
+        val dddIntents = if (playlistUris.size > 1) {
+            listOf("top.rootu.dddplayer").mapNotNull { packageName ->
+                runCatching {
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "video/*")
+                        setPackage(packageName)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        putExtra(Intent.EXTRA_TITLE, title)
+                        putExtra("title", title)
+                        putExtra("return_result", true)
+                        if (timelinePosition > 0L) putExtra("position", timelinePosition.toInt())
+                        putExtra("video_list", playlistUris.toTypedArray())
+                        putStringArrayListExtra("video_list.name", ArrayList(playlistTitles))
+                        putStringArrayListExtra(
+                            "video_list.filename",
+                            ArrayList(playlistUris.map { it.lastPathSegment.orEmpty() })
+                        )
+                    }.takeIf {
+                        context.packageManager.queryIntentActivities(it, 0).isNotEmpty()
+                    }
+                }.getOrNull()
+            }
+        } else emptyList()
+
+        val uplayerIntents = if (playlistUris.size > 1) {
+            listOf(
+                "com.uapplication.uplayer",
+                "com.uapplication.uplayer.beta"
+            ).mapNotNull { packageName ->
+                runCatching {
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "video/*")
+                        setPackage(packageName)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        putExtra(Intent.EXTRA_TITLE, title)
+                        putExtra("title", title)
+                        if (timelinePosition > 0L) putExtra("resume", timelinePosition)
+                        putStringArrayListExtra(
+                            "videoList",
+                            ArrayList(playlistUris.map(Uri::toString))
+                        )
+                        putStringArrayListExtra("titleList", ArrayList(playlistTitles))
+                        putExtra("playlistPosition", playlistCurrentIndex)
+                        payload.optJSONObject("headers")?.let { headerObject ->
+                            val pairs = ArrayList<String>()
+                            val keys = headerObject.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                if (!key.equals("content-length", ignoreCase = true)) {
+                                    pairs += key
+                                    pairs += headerObject.optString(key)
+                                }
+                            }
+                            if (pairs.isNotEmpty()) putExtra("headers", pairs.toTypedArray())
+                        }
+                    }.takeIf {
+                        context.packageManager.queryIntentActivities(it, 0).isNotEmpty()
+                    }
+                }.getOrNull()
+            }
+        } else emptyList()
+
+        val media3Intents = handlers
+            .filter {
+                it.activityInfo.packageName == "androidx.media3.demo.main" ||
+                    it.activityInfo.packageName == "com.google.android.exoplayer2.demo"
+            }
+            .map { handler ->
+                val packageName = handler.activityInfo.packageName
+                Intent(playerIntent).apply {
+                    setPackage(packageName)
+                    if (packageName == "androidx.media3.demo.main" && playlistUris.size > 1) {
+                        playlistUris.forEachIndexed { index, itemUri ->
+                            putExtra("uri_$index", itemUri.toString())
+                            putExtra(
+                                "title_$index",
+                                playlistTitles.getOrNull(index) ?: "Серия ${index + 1}"
+                            )
+                        }
+                    }
+                }
+            }
+
+        // Preserve a selected default when it supports episode queues. For a series,
+        // do not silently pick a generic app (for example VLC) that only receives one URL:
+        // prefer a player with a documented playlist API and keep playback one-touch.
+        val playlistPlayerIntents = (vimuIntents + mxIntents + dddIntents +
+            uplayerIntents + media3Intents)
             .distinctBy { it.component?.packageName ?: it.getPackage() }
-        if (handlers.isEmpty() && explicitPlayerIntents.isEmpty()) return false
+        val availablePackages = (
+            handlers.map { it.activityInfo.packageName } +
+                playlistPlayerIntents.mapNotNull { it.component?.packageName ?: it.getPackage() }
+            ).toSet()
+        if (handlers.isEmpty() && playlistPlayerIntents.isEmpty()) return false
 
         val resolvedActivity = runCatching {
             context.packageManager.resolveActivity(
@@ -882,25 +973,47 @@ private class LampaAndroidBridge(
                 activity.packageName.contains("intentresolver", ignoreCase = true) ||
                 activity.packageName == "com.android.internal.app"
         } == true
-        val availablePackages = (
-            handlers.map { it.activityInfo.packageName } +
-                explicitPlayerIntents.mapNotNull { it.component?.packageName ?: it.getPackage() }
-            ).toSet()
         val preferredPackage = resolvedActivity?.packageName?.takeIf {
             !isSystemResolver && it in availablePackages
         }
-        val selectedPackage = preferredPackage
+        val queueIntentForPreferred = preferredPackage?.let { packageName ->
+            playlistPlayerIntents.firstOrNull {
+                (it.component?.packageName ?: it.getPackage()) == packageName
+            }
+        }
+        val firstQueueIntent = playlistPlayerIntents.firstOrNull()
+        val fallbackPackage = preferredPackage
             ?: handlers.firstOrNull()?.activityInfo?.packageName
-            ?: explicitPlayerIntents.firstNotNullOfOrNull {
+            ?: playlistPlayerIntents.firstNotNullOfOrNull {
                 it.component?.packageName ?: it.getPackage()
             }
-        val selectedIntent = selectedPackage?.let { packageName ->
-            explicitPlayerIntents.firstOrNull {
-                (it.component?.packageName ?: it.getPackage()) == packageName
-            } ?: Intent(playerIntent).apply { setPackage(packageName) }
-        } ?: explicitPlayerIntents.firstOrNull()
+        val selectedIntent = if (playlistUris.size > 1) {
+            queueIntentForPreferred ?: firstQueueIntent
+                ?: fallbackPackage?.let { Intent(playerIntent).apply { setPackage(it) } }
+        } else {
+            queueIntentForPreferred
+                ?: fallbackPackage?.let { packageName ->
+                    playlistPlayerIntents.firstOrNull {
+                        (it.component?.packageName ?: it.getPackage()) == packageName
+                    } ?: Intent(playerIntent).apply { setPackage(packageName) }
+                }
+                ?: firstQueueIntent
+        }
         if (selectedIntent == null) return false
+        val selectedPackage = selectedIntent.component?.packageName
+            ?: selectedIntent.getPackage()
+            ?: fallbackPackage
 
+        if (playlistUris.size > 1) {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: передано серий — ${playlistUris.size}, " +
+                    "текущая серия — ${playlistCurrentIndex + 1}."
+            )
+        } else {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: Lampa передала одну ссылку; список серий не обнаружен."
+            )
+        }
         LampacRuntimeState.appendLog(
             "Внешний плеер: запускаю " + (selectedPackage ?: "совместимое приложение") +
                 " без меню выбора."
