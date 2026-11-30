@@ -228,6 +228,8 @@ internal class ExternalMediaProxyServer(
     ) {
         val upstream = Socket()
         var responseStarted = false
+        var mediaBytesSent = 0L
+        var mediaStreamStartedAtMs = 0L
         try {
             upstream.tcpNoDelay = true
             upstream.connect(
@@ -317,8 +319,20 @@ internal class ExternalMediaProxyServer(
                 ?.second
                 ?.substringBefore(';')
                 ?.take(80)
+            val contentLength = responseHeaders.firstOrNull {
+                it.first.equals("Content-Length", true)
+            }?.second
+            val contentRange = responseHeaders.firstOrNull {
+                it.first.equals("Content-Range", true)
+            }?.second?.take(100)
+            val requestedRange = requestHeaders.entries.firstOrNull {
+                it.key.equals("Range", true)
+            }?.value?.take(100)
+            val isTorrentMediaRoute = rawPath.startsWith("/ts/stream", true) ||
+                rawPath.startsWith("/ts/gst", true)
             val shouldLogResponse = method == "HEAD" ||
                 status !in 200..299 ||
+                isTorrentMediaRoute ||
                 (method == "GET" && (
                     rawPath.endsWith(".m3u8", ignoreCase = true) ||
                         rawPath.endsWith(".mpd", ignoreCase = true) ||
@@ -326,7 +340,6 @@ internal class ExternalMediaProxyServer(
                         contentType?.contains("dash+xml", ignoreCase = true) == true
                     ))
             if (shouldLogResponse) {
-                val length = responseHeaders.firstOrNull { it.first.equals("Content-Length", true) }?.second
                 val detail = buildString {
                     append("Внешний плеер: ")
                     append(if (method == "HEAD") "HEAD→GET" else method)
@@ -336,7 +349,9 @@ internal class ExternalMediaProxyServer(
                     append(status)
                     append(", ")
                     append(contentType ?: "тип не указан")
-                    if (!length.isNullOrBlank()) append(", $length байт")
+                    if (!contentLength.isNullOrBlank()) append(", $contentLength байт")
+                    if (!requestedRange.isNullOrBlank()) append(", запрос Range: $requestedRange")
+                    if (!contentRange.isNullOrBlank()) append(", ответ Content-Range: $contentRange")
                 }
                 LampacRuntimeState.appendLog(detail)
             }
@@ -443,11 +458,46 @@ internal class ExternalMediaProxyServer(
 
             if (method == "GET" && status !in BODYLESS_STATUS_CODES) {
                 val buffer = ByteArray(IO_BUFFER_SIZE)
+                mediaStreamStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                var lastProgressLogAtMs = mediaStreamStartedAtMs
+                var firstByteLogged = false
                 while (true) {
                     val count = upstreamInput.read(buffer)
                     if (count < 0) break
+                    if (count == 0) continue
+                    mediaBytesSent += count
                     output.write(buffer, 0, count)
                     output.flush()
+
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    if (isTorrentMediaRoute && !firstByteLogged) {
+                        firstByteLogged = true
+                        LampacRuntimeState.appendLog(
+                            "Внешний плеер: первый блок TorrServer получен за " +
+                                "${(nowMs - mediaStreamStartedAtMs).coerceAtLeast(0L)} мс."
+                        )
+                    }
+                    if (isTorrentMediaRoute &&
+                        nowMs - lastProgressLogAtMs >= STREAM_PROGRESS_LOG_INTERVAL_MS
+                    ) {
+                        val elapsedSeconds = ((nowMs - mediaStreamStartedAtMs).coerceAtLeast(1L)) / 1_000.0
+                        val averageKibPerSecond = mediaBytesSent / 1024.0 / elapsedSeconds
+                        LampacRuntimeState.appendLog(
+                            "Внешний плеер: передано ${formatMediaBytes(mediaBytesSent)}, " +
+                                "средняя скорость ${"%.0f".format(java.util.Locale.US, averageKibPerSecond)} КиБ/с."
+                        )
+                        lastProgressLogAtMs = nowMs
+                    }
+                }
+                if (isTorrentMediaRoute && mediaBytesSent > 0L) {
+                    val elapsedMs = (android.os.SystemClock.elapsedRealtime() - mediaStreamStartedAtMs)
+                        .coerceAtLeast(1L)
+                    val averageKibPerSecond = mediaBytesSent * 1_000.0 / elapsedMs / 1024.0
+                    LampacRuntimeState.appendLog(
+                        "Внешний плеер: соединение TorrServer закрыто, передано " +
+                            "${formatMediaBytes(mediaBytesSent)}, средняя скорость " +
+                            "${"%.0f".format(java.util.Locale.US, averageKibPerSecond)} КиБ/с."
+                    )
                 }
             }
         } catch (error: Exception) {
@@ -460,8 +510,14 @@ internal class ExternalMediaProxyServer(
                 is UnknownHostException -> "ошибка DNS"
                 else -> error.javaClass.simpleName
             }
+            val streamTail = if (mediaBytesSent > 0L) {
+                " после ${formatMediaBytes(mediaBytesSent)} за " +
+                    "${(android.os.SystemClock.elapsedRealtime() - mediaStreamStartedAtMs).coerceAtLeast(0L)} мс"
+            } else {
+                ""
+            }
             LampacRuntimeState.appendLog(
-                "Внешний плеер: ${mediaRouteLabel(rawPath)} — ошибка relay ($failure)."
+                "Внешний плеер: ${mediaRouteLabel(rawPath)} — ошибка relay ($failure)$streamTail."
             )
         } finally {
             runCatching { upstream.close() }
@@ -658,9 +714,16 @@ internal class ExternalMediaProxyServer(
         const val MAX_HEADER_COUNT = 64
         const val MAX_QUERY_LENGTH = 16 * 1024
         const val MAX_MANIFEST_BYTES = 8 * 1024 * 1024
+        const val STREAM_PROGRESS_LOG_INTERVAL_MS = 30_000L
         const val HEADER_NAME_PUNCTUATION = "!#$%&'*+-.^_`|~"
         val BODYLESS_STATUS_CODES = setOf(204, 304)
     }
+}
+
+private fun formatMediaBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> "${"%.1f".format(java.util.Locale.US, bytes / (1024.0 * 1024.0))} МиБ"
+    bytes >= 1024L -> "${"%.0f".format(java.util.Locale.US, bytes / 1024.0)} КиБ"
+    else -> "$bytes байт"
 }
 
 /** Maps this app's local Lampac media URLs to the loopback proxy used by external players. */
