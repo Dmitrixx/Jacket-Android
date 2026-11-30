@@ -458,7 +458,7 @@ internal class ExternalMediaProxyServer(
 
             if (method == "GET" && status !in BODYLESS_STATUS_CODES) {
                 val buffer = ByteArray(IO_BUFFER_SIZE)
-                mediaStreamStartedAtMs = android.os.SystemClock.elapsedRealtime()
+                mediaStreamStartedAtMs = monotonicTimeMillis()
                 var lastProgressLogAtMs = mediaStreamStartedAtMs
                 var firstByteLogged = false
                 while (true) {
@@ -469,7 +469,7 @@ internal class ExternalMediaProxyServer(
                     output.write(buffer, 0, count)
                     output.flush()
 
-                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    val nowMs = monotonicTimeMillis()
                     if (isTorrentMediaRoute && !firstByteLogged) {
                         firstByteLogged = true
                         LampacRuntimeState.appendLog(
@@ -490,7 +490,7 @@ internal class ExternalMediaProxyServer(
                     }
                 }
                 if (isTorrentMediaRoute && mediaBytesSent > 0L) {
-                    val elapsedMs = (android.os.SystemClock.elapsedRealtime() - mediaStreamStartedAtMs)
+                    val elapsedMs = (monotonicTimeMillis() - mediaStreamStartedAtMs)
                         .coerceAtLeast(1L)
                     val averageKibPerSecond = mediaBytesSent * 1_000.0 / elapsedMs / 1024.0
                     LampacRuntimeState.appendLog(
@@ -512,7 +512,7 @@ internal class ExternalMediaProxyServer(
             }
             val streamTail = if (mediaBytesSent > 0L) {
                 " после ${formatMediaBytes(mediaBytesSent)} за " +
-                    "${(android.os.SystemClock.elapsedRealtime() - mediaStreamStartedAtMs).coerceAtLeast(0L)} мс"
+                    "${(monotonicTimeMillis() - mediaStreamStartedAtMs).coerceAtLeast(0L)} мс"
             } else {
                 ""
             }
@@ -719,6 +719,8 @@ internal class ExternalMediaProxyServer(
         val BODYLESS_STATUS_CODES = setOf(204, 304)
     }
 }
+
+private fun monotonicTimeMillis(): Long = System.nanoTime() / 1_000_000L
 
 private fun formatMediaBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> "${"%.1f".format(java.util.Locale.US, bytes / (1024.0 * 1024.0))} МиБ"
