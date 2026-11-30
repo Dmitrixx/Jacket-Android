@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.62 — TV-first tracker editor, focus-driven Lampac sections and precise ViMu playlist start
+
+- Replace the all-trackers text-field wall with a D-pad-friendly tracker list and a separate per-tracker editor; edit host, username, and password only after explicit selection, and keep proxy/API and stream routing controls in the same tracker card.
+- Make professional Lampac categories switch as focus moves across the TV remote row, while keeping a stable focus target so category changes do not drop D-pad focus.
+- Resolve the selected torrent episode in Lampa before JSON serialization, carry its source playlist index to Android, and translate that index after invalid playlist URLs are filtered or rerouted.
+- Read ViMu's returned playlist URL when updating playback progress, log the selected episode index and queue size, and align single-item/playlist result metadata with the documented ViMu API.
+
 ## 3.0.61 — ViMu single-stream handoff and torrent diagnostics
 
 - Launch ViMu with a package-specific intent for both single videos and playlists; provide its documented filename, resume position, and resume flag for single streams.
