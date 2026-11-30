@@ -77,6 +77,22 @@ fun LampaWebViewScreen(
         pendingExternalPlaybackSession.value = null
         if (sessionJson != null) {
             val resultIntent = result.data
+            val isViMuResult = resultIntent?.action in setOf(
+                "net.gtvbox.videoplayer.result",
+                "net.gtvbox.vimuhd.result"
+            )
+            val isViMuOpenError = isViMuResult && result.resultCode == 4
+            if (isViMuOpenError) {
+                LampacRuntimeState.appendLog(
+                    "ViMu: плеер вернул код 4 — Engine не смог открыть поток. " +
+                        "Проверьте HTTP-ответ TorrServer/Lampac и доступность файла торрента."
+                )
+                Toast.makeText(
+                    context,
+                    "ViMu не открыл торрент (ошибка Engine, код 4). Проверьте журнал Lampac или попробуйте VLC.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
             val report = ExternalPlaybackProgress.buildReport(
                 sessionJson,
                 ExternalPlaybackResultInput(
@@ -99,7 +115,9 @@ fun LampaWebViewScreen(
             val script = if (report != null) {
                 buildExternalPlaybackResultJavascript(report)
             } else {
-                if (resultIntent != null || result.resultCode != android.app.Activity.RESULT_CANCELED) {
+                if (!isViMuOpenError &&
+                    (resultIntent != null || result.resultCode != android.app.Activity.RESULT_CANCELED)
+                ) {
                     Toast.makeText(
                         context,
                         "Плеер не вернул прогресс просмотра. Используйте плеер с поддержкой отчёта о воспроизведении.",
