@@ -803,11 +803,18 @@ private class LampaAndroidBridge(
         val explicitPlayerIntents = (mxIntents + vimuIntents).distinctBy { it.component?.packageName }
         if (handlers.isEmpty() && explicitPlayerIntents.isEmpty()) return false
 
-        val primaryIntent = explicitPlayerIntents.firstOrNull() ?: playerIntent
-        val additionalIntents = buildList {
-            addAll(explicitPlayerIntents.drop(1))
-            if (explicitPlayerIntents.isNotEmpty() && handlers.isNotEmpty()) add(playerIntent)
-        }.take(8)
+        // Keep the normal resolver as the primary target so every installed video
+        // application remains selectable; API-specific MX/ViMu variants are shortcuts.
+        val primaryIntent = if (handlers.isNotEmpty()) {
+            playerIntent
+        } else {
+            explicitPlayerIntents.first()
+        }
+        val additionalIntents = (if (handlers.isNotEmpty()) {
+            explicitPlayerIntents
+        } else {
+            explicitPlayerIntents.drop(1)
+        }).take(8)
         val chooser = Intent.createChooser(primaryIntent, "Выберите видеоплеер").apply {
             if (additionalIntents.isNotEmpty()) {
                 putExtra(Intent.EXTRA_INITIAL_INTENTS, additionalIntents.toTypedArray())
