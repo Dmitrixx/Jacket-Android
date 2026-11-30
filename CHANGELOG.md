@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.65 — Visible Lampac parameter editor and PRoot cache binding fix
+
+- Fix the advanced-settings content panel so parameter cards remain visible inside a single scrollable TV-friendly pane.
+- Make every JSON object section an explicit D-pad-focusable button; expand its parameters with OK.
+- Keep the parameter groups collapsed initially so the category view stays readable and each group opens deliberately.
+- Create the legacy app-private `files/cache` directory expected by the embedded PRoot engine before launching it, preventing the missing-bind-path warning.
+
 ## 3.0.64 — Android episode playlists and TV-first Lampac settings
 
 - Route Lampa's actual default Android player branch through the native external-player bridge instead of the unimplemented legacy AndroidJS.openPlayer path.
