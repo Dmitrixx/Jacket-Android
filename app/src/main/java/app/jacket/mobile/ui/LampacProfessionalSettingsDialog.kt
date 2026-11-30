@@ -340,22 +340,24 @@ fun LampacProfessionalSettingsDialog(
                                 val focusModifier = if (index == 0) {
                                     Modifier.focusRequester(categoryFocusRequester)
                                 } else Modifier
-                                if (selectedCategory == category) {
-                                    Button(
-                                        modifier = focusModifier,
-                                        enabled = !saving,
-                                        onClick = { selectedCategory = category }
-                                    ) {
-                                        Text(category, maxLines = 1, softWrap = false)
-                                    }
-                                } else {
-                                    OutlinedButton(
-                                        modifier = focusModifier,
-                                        enabled = !saving,
-                                        onClick = { selectedCategory = category }
-                                    ) {
-                                        Text(category, maxLines = 1, softWrap = false)
-                                    }
+                                OutlinedButton(
+                                    modifier = focusModifier.onFocusChanged { state ->
+                                        // On TV the user normally navigates by moving focus.
+                                        // Select the category on focus, not only after OK.
+                                        // Keep one stable button type so recomposition does
+                                        // not destroy the focused D-pad target.
+                                        if (state.isFocused && selectedCategory != category) {
+                                            selectedCategory = category
+                                        }
+                                    },
+                                    enabled = !saving,
+                                    onClick = { selectedCategory = category }
+                                ) {
+                                    Text(
+                                        if (selectedCategory == category) "● $category" else category,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
