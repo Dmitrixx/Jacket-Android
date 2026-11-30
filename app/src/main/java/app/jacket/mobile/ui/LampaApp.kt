@@ -221,16 +221,29 @@ fun LampaApp(onExit: () -> Unit) {
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(runtime.message)
-                    if (progress != null) {
-                        LinearProgressIndicator(
-                            progress = { progress.coerceIn(0, 100) / 100f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text("$progress%")
+                    Text(runtime.message, fontWeight = FontWeight.Medium)
+                    when {
+                        progress != null -> {
+                            LinearProgressIndicator(
+                                progress = { progress.coerceIn(0, 100) / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("$progress%")
+                        }
+                        busy -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "Идёт подготовка или запуск. Не закрывайте это окно: ниже будут появляться этапы и сообщения сервера.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Text(
                         "Устанавливается официальный полный серверный архив, .NET 10, Chromium, FFmpeg и GStreamer. Требуется несколько гигабайт свободной памяти. Настройки сервера сохраняются при обновлении приложения.",
@@ -343,10 +356,15 @@ fun LampaApp(onExit: () -> Unit) {
                         }
                     }
                     if (runtime.logs.isNotEmpty()) {
+                        Text(
+                            "Журнал запуска • последние ${runtime.logs.size} сообщений",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelMedium
+                        )
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 180.dp),
+                                .heightIn(min = 72.dp, max = 220.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -370,6 +388,19 @@ fun LampaApp(onExit: () -> Unit) {
                             }
                         ) {
                             Text("Копировать полный журнал")
+                        }
+                    } else if (busy) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                "Журнал пока пуст. Ожидаем вывод PRoot/.NET и сообщения о готовности Lampac…",
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
