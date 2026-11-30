@@ -99,6 +99,9 @@ fun LampaApp(onExit: () -> Unit) {
     var trackerError by remember { mutableStateOf<String?>(null) }
     var trackerSettings by remember { mutableStateOf(emptyList<LampacTrackerAuth>()) }
     var expandedTrackerProxyId by remember { mutableStateOf<String?>(null) }
+    var trackerEditorId by remember { mutableStateOf<String?>(null) }
+    var trackerTextEditor by remember { mutableStateOf<TrackerTextEdit?>(null) }
+    var trackerTextDraft by remember { mutableStateOf("") }
     var installed by remember { mutableStateOf(false) }
     var checkingInstallation by remember { mutableStateOf(true) }
     var updatesVisible by remember { mutableStateOf(false) }
