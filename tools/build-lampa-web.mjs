@@ -99,6 +99,15 @@ const embeddedAndroidShellCompatibility = {
         const selectedIndex = currentPlaylist.findIndex(sameEpisode);
         torrentData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
+        // The active episode's saved timeline may be attached to its playlist item
+        // rather than the top-level play() object. Forward it to Android as well.
+        const selectedTorrentItem = currentPlaylist[torrentData.currentIndex];
+        const hasTopLevelResume = torrentData.timeline &&
+            (Number(torrentData.timeline.time) > 0 || Number(torrentData.timeline.percent) > 0);
+        if (!hasTopLevelResume && selectedTorrentItem && selectedTorrentItem.timeline) {
+            torrentData.timeline = Object.assign({}, selectedTorrentItem.timeline);
+        }
+
         // Preserve the original in-memory playlist, including per-episode callbacks.
         // JSON serialization for Android Intents would otherwise discard those functions.
         window.__lampaAndroidExternalPlaybackData = torrentData;
@@ -163,6 +172,15 @@ const embeddedAndroidShellCompatibility = {
                 String(item.season || '') === String(data.season || ''))
         );
         externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
+
+        // Some providers keep resume metadata on PlayerPlaylist items only.
+        // Attach the selected episode's timeline before serializing to Android.
+        const selectedExternalItem = externalData.playlist[externalData.currentIndex];
+        const hasTopLevelResume = externalData.timeline &&
+            (Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0);
+        if (!hasTopLevelResume && selectedExternalItem && selectedExternalItem.timeline) {
+            externalData.timeline = Object.assign({}, selectedExternalItem.timeline);
+        }
 
         // Keep the original JavaScript objects and their callback functions in WebView.
         window.__lampaAndroidExternalPlaybackData = externalData;
