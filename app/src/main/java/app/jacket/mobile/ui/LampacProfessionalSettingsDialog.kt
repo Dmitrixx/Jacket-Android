@@ -416,7 +416,9 @@ fun LampacProfessionalSettingsDialog(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxHeight(),
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .focusGroup(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
@@ -462,10 +464,7 @@ fun LampacProfessionalSettingsDialog(
                                     Text("По этому фильтру параметры не найдены.")
                                 } else {
                                     Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState()),
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         matchingKeys.forEach { key ->
@@ -476,7 +475,7 @@ fun LampacProfessionalSettingsDialog(
                                                     value = value,
                                                     path = listOf(key),
                                                     depth = 0,
-                                                    initiallyExpanded = search.isNotBlank() || selectedCategory != "Все",
+                                                    initiallyExpanded = search.isNotBlank(),
                                                     onChange = { path, newValue ->
                                                         editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
                                                     }
@@ -974,32 +973,31 @@ private fun JsonObjectSetting(
         shape = RoundedCornerShape(10.dp)
     ) {
         Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)) {
-            Row(
+            OutlinedButton(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused }
-                    .background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (focused) 0.16f else 0f),
-                        RoundedCornerShape(6.dp)
-                    )
-                    .clickable { expanded = !expanded }
-                    .padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .onFocusChanged { focused = it.isFocused },
+                onClick = { expanded = !expanded }
             ) {
-                Text(if (expanded) "▾" else "▸")
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (focused) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    value.length().toString() + " параметров",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (expanded) "▾" else "▸")
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        title,
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (focused) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        value.length().toString() + " параметров",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (expanded) {
                 val keys = value.keys().asSequence().toList().sorted()
