@@ -820,6 +820,22 @@ private class LampaAndroidBridge(
             if (additionalIntents.isNotEmpty()) {
                 putExtra(Intent.EXTRA_INITIAL_INTENTS, additionalIntents.toTypedArray())
             }
+
+            // ViMu must be opened with application/vnd.gtvbox.filelist and its
+            // asusfilelist/asusnamelist extras. Hide its generic video/* resolver
+            // target so users cannot accidentally launch ViMu without the playlist.
+            val configuredVimuPackages = vimuIntents.mapNotNull { it.getPackage() }.toSet()
+            if (android.os.Build.VERSION.SDK_INT >= 24 && configuredVimuPackages.isNotEmpty()) {
+                val genericVimuComponents = handlers
+                    .filter { it.activityInfo.packageName in configuredVimuPackages }
+                    .map {
+                        ComponentName(it.activityInfo.packageName, it.activityInfo.name)
+                    }
+                    .toTypedArray()
+                if (genericVimuComponents.isNotEmpty()) {
+                    putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, genericVimuComponents)
+                }
+            }
         }
         mainHandler.post {
             try {
