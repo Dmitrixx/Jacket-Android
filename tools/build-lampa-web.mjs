@@ -38,6 +38,7 @@ await cp(publicRoot, outputRoot, { recursive: true });
 const torrentSourcePath = path.join(sourceRoot, "src", "interaction", "torrent.js").replace(/\\/g, "/");
 const playerSourcePath = path.join(sourceRoot, "src", "interaction", "player.js").replace(/\\/g, "/");
 let torrentExternalHandoffPatched = false;
+let androidExternalHandoffPatched = false;
 const embeddedAndroidShellCompatibility = {
   name: "lampa-android-shell-compatibility",
   transform(code, id) {
@@ -134,6 +135,87 @@ const embeddedAndroidShellCompatibility = {
       torrentExternalHandoffPatched =
         code.includes("torrentData.url = Torserver.toPlayUrl(data.url)") &&
         code.includes("AndroidJS.openExternalPlayer(torrentData.url, JSON.stringify(torrentData))");
+
+
+      // Lampa defaults Android devices to Android.openPlayer(), not to the final
+      // fallback branch below. Route this actual default branch through our host bridge.
+      const upstreamAndroidLaunch = \`            Android.openPlayer(data.url, data)
+
+            listener.send('external',data)\`;
+      const externalAndroidLaunch = \`            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
+                typeof window.Lampa.PlayerPlaylist.get === 'function'
+                ? window.Lampa.PlayerPlaylist.get()
+                : [];
+            const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
+            const matchesCurrentEpisode = item => {
+                if (!item) return false;
+                if (item.id != null && data.id != null &&
+                    String(item.id) === String(data.id)) return true;
+                if (item.path && data.path && item.path === data.path) return true;
+                if (typeof item.url === 'string' &&
+                    (item.url === data.url || Torserver.toPlayUrl(item.url) === data.url)) return true;
+                return item.episode != null && data.episode != null &&
+                    String(item.episode) === String(data.episode) &&
+                    String(item.season || '') === String(data.season || '');
+            };
+            const dataHasCurrent = dataPlaylist.length > 1 &&
+                dataPlaylist.some(matchesCurrentEpisode);
+            const playerHasCurrent = Array.isArray(playerPlaylist) &&
+                playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
+            const sourcePlaylist = dataHasCurrent
+                ? dataPlaylist
+                : playerHasCurrent
+                    ? playerPlaylist
+                    : dataPlaylist;
+            const externalData = Object.assign({}, data);
+            externalData.url = Torserver.toPlayUrl(data.url);
+            externalData.playlist = sourcePlaylist
+                .filter(item => item && typeof item.url === 'string')
+                .map(item => Object.assign({}, item, {
+                    url: Torserver.toPlayUrl(item.url)
+                }));
+            if (!externalData.playlist.some(matchesCurrentEpisode)) {
+                if (externalData.playlist.length) {
+                    externalData.playlist.push(Object.assign({}, data, {
+                        url: externalData.url
+                    }));
+                } else {
+                    externalData.playlist = [Object.assign({}, data, {
+                        url: externalData.url
+                    })];
+                }
+            }
+            const selectedIndex = externalData.playlist.findIndex(matchesCurrentEpisode);
+            externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
+            const selectedItem = externalData.playlist[externalData.currentIndex];
+            if ((!externalData.timeline ||
+                !(Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0)) &&
+                selectedItem && selectedItem.timeline) {
+                externalData.timeline = Object.assign({}, selectedItem.timeline);
+            }
+
+            // Keep original JS objects/callbacks in WebView; Android receives only serializable metadata.
+            window.__lampaAndroidExternalPlaybackData = externalData;
+            if (typeof AndroidJS === 'undefined' ||
+                typeof AndroidJS.openExternalPlayer !== 'function' ||
+                !AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
+                window.__lampaAndroidExternalPlaybackData = null;
+                launchInner();
+                return;
+            }
+            data.url = externalData.url;
+            data.playlist = externalData.playlist;
+            listener.send('external', externalData)\`;
+      const androidLaunchOccurrences = code.split(upstreamAndroidLaunch).length - 1;
+      if (androidLaunchOccurrences !== 1) {
+        throw new Error(
+          "The upstream Lampa Android player branch changed; review the native episode-queue handoff"
+        );
+      }
+      code = code.replace(upstreamAndroidLaunch, externalAndroidLaunch);
+      androidExternalHandoffPatched =
+        code.includes("AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))") &&
+        code.includes("externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0");
 
       // Keep the normal Lampa HTML5 player as fallback for non-torrent playback.
       const upstreamFallback = "    }\n    else launchInner()\n\n    if(data.launch_player) delete data.launch_player";
@@ -414,6 +496,9 @@ if (!builtAppJs.includes("__lampaAndroidExternalPlaybackData")) {
 }
 if (!torrentExternalHandoffPatched || !builtAppJs.includes("openExternalPlayer")) {
   throw new Error("The external Android torrent handoff is missing from the Lampa bundle");
+}
+if (!androidExternalHandoffPatched) {
+  throw new Error("The default Android player branch is not routed through the native playlist bridge");
 }
 if (appJs.length < 100_000 || css.length < 20_000) {
   throw new Error("The built Lampa web assets appear incomplete");
