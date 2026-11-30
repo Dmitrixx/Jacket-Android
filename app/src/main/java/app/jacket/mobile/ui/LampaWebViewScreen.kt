@@ -801,7 +801,7 @@ private class LampaAndroidBridge(
         // Preserve the player result by launching the chooser through the Activity Result API.
         // MX and ViMu intents are added explicitly because their progress contracts differ
         // from a generic video/* ACTION_VIEW activity.
-        val explicitPlayerIntents = (mxIntents + vimuIntents).distinctBy { it.component?.packageName }
+        val explicitPlayerIntents = (mxIntents + vimuIntents).distinctBy { it.component?.packageName ?: it.getPackage() }
         if (handlers.isEmpty() && explicitPlayerIntents.isEmpty()) return false
 
         // Keep the normal resolver as the primary target so every installed video
