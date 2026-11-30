@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.64 — Android episode playlists and TV-first Lampac settings
+
+- Route Lampa's actual default Android player branch through the native external-player bridge instead of the unimplemented legacy AndroidJS.openPlayer path.
+- Preserve the current episode index and send the full string-URL episode queue to compatible external players; prefer the installed default only when it supports playlists.
+- Add the official Just+ nested playlist contract alongside ViMu, MX Player, DDD Player, UPlayer and Media3.
+- Redesign professional Lampac settings as a TV-friendly category rail and parameter list; edit text, numeric values, secrets and JSON arrays in separate dialogs so D-pad navigation does not open the keyboard.
+- Move search input into an explicit dialog and adapt category navigation width for phones and Android TV.
+
 ## 3.0.63 — Direct external playback and accurate resume position
 
 - Remove the in-app external-player chooser: launch Android's existing default video app, or automatically select the first compatible handler when no default is configured.
