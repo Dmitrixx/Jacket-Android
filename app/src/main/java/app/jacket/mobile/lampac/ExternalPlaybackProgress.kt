@@ -52,6 +52,40 @@ internal object ExternalPlaybackProgress {
      * Report JSON contains the selected item, progress in seconds, and indices
      * that should be marked as opened/completed after playlist auto-next.
      */
+    /** Resolve the saved Lampa resume point into Android Intent milliseconds. */
+    fun resumePositionMillis(timeline: JSONObject?): Long {
+        if (timeline == null) return 0L
+
+        val timeSeconds = timeline.optDouble("time", 0.0)
+            .takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        val durationSeconds = timeline.optDouble("duration", 0.0)
+            .takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        val savedPercent = timeline.optDouble("percent", -1.0)
+            .takeIf { it.isFinite() && it >= 0.0 } ?: -1.0
+        val positionSeconds = when {
+            timeSeconds > 0.0 -> timeSeconds
+            savedPercent > 0.0 && durationSeconds > 0.0 -> durationSeconds * savedPercent / 100.0
+            else -> 0.0
+        }
+        if (positionSeconds <= 10.0) return 0L
+
+        val effectivePercent = when {
+            savedPercent >= 0.0 -> savedPercent
+            durationSeconds > 0.0 -> positionSeconds * 100.0 / durationSeconds
+            else -> 0.0
+        }
+        // Match Lampa's native resume policy: completed/near-completed episodes
+        // start from the beginning instead of reopening the final seconds.
+        if (effectivePercent >= 90.0) return 0L
+
+        val safePosition = if (durationSeconds > 0.0) {
+            minOf(positionSeconds, (durationSeconds - 15.0).coerceAtLeast(0.0))
+        } else {
+            positionSeconds
+        }
+        return (safePosition * 1000.0).toLong().coerceAtLeast(0L)
+    }
+
     fun buildReport(
         sessionJson: String,
         result: ExternalPlaybackResultInput
