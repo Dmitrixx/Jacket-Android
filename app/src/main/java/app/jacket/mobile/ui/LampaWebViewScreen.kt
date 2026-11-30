@@ -898,7 +898,7 @@ private class LampaAndroidBridge(
                                     } else {
                                         saved?.let {
                                             val percent = it.optDouble("percent", 0.0)
-                                            if (percent in 0.0..<90.0) {
+                                            if (percent >= 0.0 && percent < 90.0) {
                                                 ExternalPlaybackProgress.resumePositionMillis(it) / 1000L
                                             } else 0L
                                         } ?: 0L
