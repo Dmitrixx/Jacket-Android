@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -21,11 +22,14 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +40,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.jacket.mobile.BuildConfig
 import app.jacket.mobile.adblock.AdBlockPolicy
 import app.jacket.mobile.lampac.ExternalMediaProxy
+import app.jacket.mobile.lampac.ExternalPlaybackProgress
+import app.jacket.mobile.lampac.ExternalPlaybackResultInput
 import app.jacket.mobile.lampac.StreamAdManifestFilter
 import app.jacket.mobile.lampac.LampaWebAssetUpdater
 import app.jacket.mobile.lampac.LampacRuntimeState
@@ -61,6 +67,34 @@ fun LampaWebViewScreen(
 ) {
     val context = LocalContext.current
     val playerOpen = remember { mutableStateOf(false) }
+    val webViewReference = remember { mutableStateOf<WebView?>(null) }
+    val pendingExternalPlaybackSession = remember { mutableStateOf<String?>(null) }
+    val externalPlayerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val sessionJson = pendingExternalPlaybackSession.value
+        pendingExternalPlaybackSession.value = null
+        if (sessionJson != null) {
+            val resultIntent = result.data
+            val report = ExternalPlaybackProgress.buildReport(
+                sessionJson,
+                ExternalPlaybackResultInput(
+                    action = resultIntent?.action,
+                    resultCode = result.resultCode,
+                    returnedUrl = resultIntent?.data?.toString(),
+                    positionMillis = resultIntent?.longExtraCompat("position") ?: 0L,
+                    durationMillis = resultIntent?.longExtraCompat("duration") ?: 0L,
+                    endBy = resultIntent?.getStringExtra("end_by")
+                )
+            )
+            if (report != null) {
+                val script = buildExternalPlaybackResultJavascript(report)
+                webViewReference.value?.post {
+                    webViewReference.value?.evaluateJavascript(script, null)
+                }
+            }
+        }
+    }
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnOpenLampacSettings by rememberUpdatedState(onOpenLampacSettings)
     val currentOnOpenAdBlockSettings by rememberUpdatedState(onOpenAdBlockSettings)
@@ -93,7 +127,20 @@ fun LampaWebViewScreen(
                     onOpenLampacSettings = { currentOnOpenLampacSettings() },
                     onOpenAdBlockSettings = { currentOnOpenAdBlockSettings() },
                     onOpenByeDpi = { currentOnOpenByeDpi() },
-                    onPlayerOpenChanged = { playerOpen.value = it }
+                    onPlayerOpenChanged = { playerOpen.value = it },
+                    onLaunchExternalPlayer = { intent, sessionJson ->
+                        pendingExternalPlaybackSession.value = sessionJson
+                        try {
+                            externalPlayerLauncher.launch(intent)
+                        } catch (_: Exception) {
+                            pendingExternalPlaybackSession.value = null
+                            Toast.makeText(
+                                context,
+                                "Не удалось открыть внешний видеоплеер",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                 ),
                 "AndroidJS"
             )
@@ -143,6 +190,10 @@ fun LampaWebViewScreen(
         }
     }
 
+    SideEffect {
+        webViewReference.value = webView
+    }
+
     LaunchedEffect(adminPanelNavigationRequest) {
         if (adminPanelNavigationRequest > 0) {
             webView.loadUrl("$LAMPA_ORIGIN/adminpanel/auth")
@@ -168,6 +219,8 @@ fun LampaWebViewScreen(
         onDispose {
             chromeClient?.hideCustomView()
             playerOpen.value = false
+            webViewReference.value = null
+            pendingExternalPlaybackSession.value = null
             webView.stopLoading()
             webView.removeJavascriptInterface("AndroidJS")
             webView.destroy()
@@ -449,7 +502,8 @@ private class LampaAndroidBridge(
     private val onOpenLampacSettings: () -> Unit,
     private val onOpenAdBlockSettings: () -> Unit,
     private val onOpenByeDpi: () -> Unit,
-    private val onPlayerOpenChanged: (Boolean) -> Unit
+    private val onPlayerOpenChanged: (Boolean) -> Unit,
+    private val onLaunchExternalPlayer: (Intent, String) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -530,6 +584,7 @@ private class LampaAndroidBridge(
 
         val playlistUris = ArrayList<Uri>()
         val playlistTitles = ArrayList<String>()
+        val playlistTimelines = ArrayList<JSONObject?>()
         payload.optJSONArray("playlist")?.let { playlist ->
             for (index in 0 until playlist.length()) {
                 val item = playlist.optJSONObject(index) ?: continue
@@ -541,15 +596,32 @@ private class LampaAndroidBridge(
                 playlistUris += itemUri
                 playlistTitles += item.optString("title").takeIf { it.isNotBlank() }
                     ?: "Видео " + playlistUris.size
+                playlistTimelines += item.optJSONObject("timeline")?.let { JSONObject(it.toString()) }
             }
         }
         val playlistCurrentIndex = playlistUris.indexOfFirst { it == uri }
             .takeIf { it >= 0 } ?: 0
+        val sessionItems = JSONArray()
+        if (playlistUris.isNotEmpty()) {
+            playlistUris.forEachIndexed { index, itemUri ->
+                val item = JSONObject().put("url", itemUri.toString())
+                playlistTimelines.getOrNull(index)?.let { item.put("timeline", it) }
+                sessionItems.put(item)
+            }
+        } else {
+            val item = JSONObject().put("url", uri.toString())
+            payload.optJSONObject("timeline")?.let { item.put("timeline", JSONObject(it.toString())) }
+            sessionItems.put(item)
+        }
+        val sessionJson = JSONObject()
+            .put("currentIndex", playlistCurrentIndex)
+            .put("items", sessionItems)
+            .toString()
 
         val playerIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "video/*")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra("return_result", true)
             // Some Android players inspect EXTRA_STREAM in addition to Intent.data.
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TITLE, title)
@@ -608,6 +680,42 @@ private class LampaAndroidBridge(
             context.packageManager.queryIntentActivities(playerIntent, 0)
         }.getOrDefault(emptyList())
 
+        // MX Player exposes playback progress through its Activity Result API.
+        // Use the official ActivityScreen component and return_result contract.
+        val mxIntents = handlers.mapNotNull { handler ->
+            val packageName = handler.activityInfo.packageName
+            if (!packageName.startsWith("com.mxtech.videoplayer.")) return@mapNotNull null
+            runCatching {
+                Intent(Intent.ACTION_VIEW).apply {
+                    component = ComponentName(packageName, "$packageName.ActivityScreen")
+                    setDataAndType(uri, "video/*")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    putExtra(Intent.EXTRA_TITLE, title)
+                    putExtra("title", title)
+                    putExtra("sticky", false)
+                    putExtra("return_result", true)
+                    if (timelinePosition > 0L) putExtra("position", timelinePosition.toInt())
+                    payload.optJSONObject("headers")?.let { headersObject ->
+                        val headers = ArrayList<String>()
+                        val keys = headersObject.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            if (!key.equals("content-length", ignoreCase = true)) {
+                                headers += key
+                                headers += headersObject.optString(key)
+                            }
+                        }
+                        if (headers.isNotEmpty()) putExtra("headers", headers.toTypedArray())
+                    }
+                    if (playlistUris.size > 1) {
+                        putExtra("video_list", playlistUris.toTypedArray())
+                        putExtra("video_list.name", playlistTitles.toTypedArray())
+                        putExtra("video_list_is_explicit", true)
+                    }
+                }
+            }.getOrNull()
+        }.distinctBy { it.component?.packageName }
+
         // ViMu requires its own file-list MIME type and asusfilelist extras.
         // This mirrors the supported integration contract in the official Lampa Android app.
         val vimuIntents = if (playlistUris.size > 1) {
@@ -633,7 +741,6 @@ private class LampaAndroidBridge(
                     val vimuIntent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, "application/vnd.gtvbox.filelist")
                         setPackage(packageName)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         putExtra("title", title)
                         putExtra("forcename", title)
@@ -673,28 +780,25 @@ private class LampaAndroidBridge(
         } else {
             emptyList()
         }
-        // Some TV builds of ViMu register only the app-specific file-list MIME
-        // type, not video/*. In that case use the first ViMu intent as the chooser
-        // primary action instead of returning to Lampa's HTML5 player.
-        if (handlers.isEmpty() && vimuIntents.isEmpty()) return false
-        val chooser = if (handlers.isNotEmpty()) {
-            Intent.createChooser(playerIntent, "Выберите видеоплеер").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (vimuIntents.isNotEmpty()) {
-                    putExtra(Intent.EXTRA_INITIAL_INTENTS, vimuIntents.toTypedArray())
-                }
-            }
-        } else {
-            Intent.createChooser(vimuIntents.first(), "Выберите видеоплеер").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (vimuIntents.size > 1) {
-                    putExtra(Intent.EXTRA_INITIAL_INTENTS, vimuIntents.drop(1).toTypedArray())
-                }
+        // Preserve the player result by launching the chooser through the Activity Result API.
+        // MX and ViMu intents are added explicitly because their progress contracts differ
+        // from a generic video/* ACTION_VIEW activity.
+        val explicitPlayerIntents = (mxIntents + vimuIntents).distinctBy { it.component?.packageName }
+        if (handlers.isEmpty() && explicitPlayerIntents.isEmpty()) return false
+
+        val primaryIntent = explicitPlayerIntents.firstOrNull() ?: playerIntent
+        val additionalIntents = buildList {
+            addAll(explicitPlayerIntents.drop(1))
+            if (explicitPlayerIntents.isNotEmpty() && handlers.isNotEmpty()) add(playerIntent)
+        }.take(8)
+        val chooser = Intent.createChooser(primaryIntent, "Выберите видеоплеер").apply {
+            if (additionalIntents.isNotEmpty()) {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, additionalIntents.toTypedArray())
             }
         }
         mainHandler.post {
             try {
-                context.startActivity(chooser)
+                onLaunchExternalPlayer(chooser, sessionJson)
             } catch (_: ActivityNotFoundException) {
                 Toast.makeText(
                     context,
