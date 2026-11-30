@@ -87,11 +87,13 @@ fun LampaWebViewScreen(
                     endBy = resultIntent?.getStringExtra("end_by")
                 )
             )
-            if (report != null) {
-                val script = buildExternalPlaybackResultJavascript(report)
-                webViewReference.value?.post {
-                    webViewReference.value?.evaluateJavascript(script, null)
-                }
+            val script = if (report != null) {
+                buildExternalPlaybackResultJavascript(report)
+            } else {
+                "window.__lampaAndroidExternalPlaybackData = null;"
+            }
+            webViewReference.value?.post {
+                webViewReference.value?.evaluateJavascript(script, null)
             }
         }
     }
@@ -827,6 +829,106 @@ private class LampaAndroidBridge(
         mainHandler.post { openExternal(context, uri) }
     }
 }
+
+private fun Intent.longExtraCompat(name: String): Long =
+    when (val value = extras?.get(name)) {
+        is Long -> value
+        is Int -> value.toLong()
+        is Short -> value.toLong()
+        is Byte -> value.toLong()
+        is Number -> value.toLong()
+        is String -> value.toLongOrNull() ?: 0L
+        else -> 0L
+    }
+
+/**
+ * Applies external-player results to Lampa's own Timeline records and source
+ * callbacks. The original JavaScript object is retained in the WebView so
+ * episode callback functions are not lost when its data is sent to Android.
+ */
+private fun buildExternalPlaybackResultJavascript(report: JSONObject): String =
+    EXTERNAL_PLAYBACK_RESULT_SCRIPT.replace("__REPORT_JSON__", report.toString())
+
+private const val EXTERNAL_PLAYBACK_RESULT_SCRIPT = """
+    (function (result) {
+        var data = window.__lampaAndroidExternalPlaybackData;
+        if (!data) return;
+
+        var items = Array.isArray(data.playlist) && data.playlist.length
+            ? data.playlist
+            : [data];
+        var lampa = window.Lampa;
+        var timelineApi = lampa && lampa.Timeline;
+        var completed = result.completedIndices || [];
+        var opened = result.openedIndices || [];
+
+        function itemAt(index) {
+            return items[index] || null;
+        }
+
+        function updateTimeline(index, isCompleted) {
+            var item = itemAt(index);
+            if (!item) return;
+
+            var timeline = item.timeline || (items.length === 1 ? data.timeline : null);
+            if (!timeline || typeof timeline.hash === 'undefined' ||
+                String(timeline.hash) === '0' || !timelineApi ||
+                typeof timelineApi.update !== 'function') return;
+
+            var duration = isCompleted
+                ? (Number(timeline.duration) || Number(result.duration) || 0)
+                : (index === result.index ? Number(result.duration) || 0 : Number(timeline.duration) || 0);
+            var time = isCompleted
+                ? duration
+                : (index === result.index ? Number(result.time) || 0 : Number(timeline.time) || 0);
+            var percent = isCompleted
+                ? 100
+                : (index === result.index ? Number(result.percent) || 0 : Number(timeline.percent) || 0);
+
+            timelineApi.update({
+                hash: timeline.hash,
+                percent: percent,
+                time: time,
+                duration: duration,
+                profile: timeline.profile,
+                card: timeline.card,
+                season: timeline.season,
+                episode: timeline.episode
+            });
+        }
+
+        completed.forEach(function (index) {
+            updateTimeline(Number(index), true);
+        });
+        updateTimeline(Number(result.index), Boolean(result.ended));
+
+        opened.forEach(function (index) {
+            index = Number(index);
+            var item = itemAt(index);
+            var callback = item && item.callback;
+
+            if (typeof callback !== 'function' && item && Array.isArray(data.playlist) &&
+                lampa && lampa.PlayerPlaylist && typeof lampa.PlayerPlaylist.get === 'function') {
+                var playerList = lampa.PlayerPlaylist.get() || [];
+                for (var i = 0; i < playerList.length; i++) {
+                    if (playerList[i] && playerList[i].url === item.url &&
+                        typeof playerList[i].callback === 'function') {
+                        callback = playerList[i].callback;
+                        break;
+                    }
+                }
+            }
+
+            if (typeof callback === 'function') {
+                try { callback(); } catch (error) {
+                    console.warn('Lampa Android: episode viewed callback failed', error);
+                }
+            }
+        });
+
+        window.__lampaAndroidExternalPlaybackData = null;
+    })(__REPORT_JSON__);
+"""
 
 private fun safeExternalUri(raw: String): Uri? = runCatching {
     val uri = Uri.parse(raw.trim())
