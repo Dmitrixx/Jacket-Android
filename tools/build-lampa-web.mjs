@@ -64,6 +64,24 @@ const embeddedAndroidShellCompatibility = {
                 .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
         }
 
+        // Lampa keeps its episode queue separately from the current play() data.
+        // Read that queue before handing playback to Android so ViMu receives every
+        // episode, including the selected start index, rather than a single URL.
+        const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
+            typeof window.Lampa.PlayerPlaylist.get === 'function'
+            ? window.Lampa.PlayerPlaylist.get()
+            : [];
+        if ((!Array.isArray(torrentData.playlist) || torrentData.playlist.length < 2) &&
+            Array.isArray(playerPlaylist) && playerPlaylist.length > 1) {
+            torrentData.playlist = playerPlaylist
+                .filter(item => item && typeof item.url === 'string')
+                .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
+        }
+        if (Array.isArray(torrentData.playlist) &&
+            !torrentData.playlist.some(item => item.url === torrentData.url)) {
+            torrentData.playlist.push(Object.assign({}, data, { url: torrentData.url }));
+        }
+
         // Preserve the original in-memory playlist, including per-episode callbacks.
         // JSON serialization for Android Intents would otherwise discard those functions.
         window.__lampaAndroidExternalPlaybackData = torrentData;
@@ -99,9 +117,31 @@ const embeddedAndroidShellCompatibility = {
         typeof AndroidJS !== 'undefined' &&
         typeof AndroidJS.openExternalPlayer === 'function'
     ) {
-        window.__lampaAndroidExternalPlaybackData = data;
-        if (AndroidJS.openExternalPlayer(data.url, JSON.stringify(data))) {
-            listener.send('external', data)
+        // The current episode is passed to Player.play(), but Lampa stores the
+        // season/series queue in PlayerPlaylist. Merge that queue into the native
+        // handoff so ViMu and other playlist-aware players can switch episodes.
+        const externalData = Object.assign({}, data);
+        const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
+            typeof window.Lampa.PlayerPlaylist.get === 'function'
+            ? window.Lampa.PlayerPlaylist.get()
+            : [];
+        const sourcePlaylist = Array.isArray(playerPlaylist) && playerPlaylist.length > 1
+            ? playerPlaylist
+            : (Array.isArray(externalData.playlist) ? externalData.playlist : []);
+        externalData.playlist = sourcePlaylist
+            .filter(item => item && typeof item.url === 'string')
+            .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
+
+        externalData.url = Torserver.toPlayUrl(externalData.url);
+        if (externalData.playlist.length &&
+            !externalData.playlist.some(item => item.url === externalData.url)) {
+            externalData.playlist.push(Object.assign({}, data, { url: externalData.url }));
+        }
+
+        // Keep the original JavaScript objects and their callback functions in WebView.
+        window.__lampaAndroidExternalPlaybackData = externalData;
+        if (AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
+            listener.send('external', externalData)
         }
         else {
             window.__lampaAndroidExternalPlaybackData = null;
