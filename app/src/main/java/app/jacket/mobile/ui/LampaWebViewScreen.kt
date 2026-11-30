@@ -863,6 +863,68 @@ private class LampaAndroidBridge(
                 }
             }.getOrNull()
         }
+        // Just+ Player uses a nested Bundle playlist. Its beta builds may carry
+        // a package suffix, so match the package prefixes just like official Lampa.
+        val justPlusIntents = handlers
+            .filter { handler ->
+                val packageName = handler.activityInfo.packageName.lowercase()
+                packageName.startsWith("com.justplus.player") ||
+                    packageName.startsWith("com.lampaua.player") ||
+                    packageName.startsWith("com.syntex.player")
+            }
+            .map { handler ->
+                val packageName = handler.activityInfo.packageName
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "video/*")
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    putExtra(Intent.EXTRA_TITLE, title)
+                    putExtra("title", title)
+                    putExtra("playlist", android.os.Bundle().apply {
+                        putString("title", title)
+                        putInt("start_index", playlistCurrentIndex)
+                        putParcelableArray(
+                            "items",
+                            playlistUris.mapIndexed { index, itemUri ->
+                                android.os.Bundle().apply {
+                                    putString("uri", itemUri.toString())
+                                    putString(
+                                        "episode_title",
+                                        playlistTitles.getOrNull(index) ?: "Серия ${index + 1}"
+                                    )
+                                    val saved = playlistTimelines.getOrNull(index)
+                                    val positionSeconds = if (index == playlistCurrentIndex) {
+                                        timelinePosition / 1000L
+                                    } else {
+                                        saved?.let {
+                                            val percent = it.optDouble("percent", 0.0)
+                                            if (percent in 0.0..<90.0) {
+                                                ExternalPlaybackProgress.resumePositionMillis(it) / 1000L
+                                            } else 0L
+                                        } ?: 0L
+                                    }
+                                    if (positionSeconds > 0L) {
+                                        putInt("position_sec", positionSeconds.toInt())
+                                    }
+                                }
+                            }.toTypedArray()
+                        )
+                        payload.optJSONObject("headers")?.let { headerObject ->
+                            val pairs = ArrayList<String>()
+                            val keys = headerObject.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                if (!key.equals("content-length", ignoreCase = true)) {
+                                    pairs += key
+                                    pairs += headerObject.optString(key)
+                                }
+                            }
+                            if (pairs.isNotEmpty()) putStringArray("headers", pairs.toTypedArray())
+                        }
+                    })
+                }
+            }
+
         // Additional playlist contracts supported by official Lampa Android:
         // DDD Player accepts Parcelable Uri[]; UPlayer accepts videoList/titleList;
         // Media3 v3 expects indexed uri_N/title_N extras instead of the legacy arrays.
@@ -952,8 +1014,8 @@ private class LampaAndroidBridge(
         // Preserve a selected default when it supports episode queues. For a series,
         // do not silently pick a generic app (for example VLC) that only receives one URL:
         // prefer a player with a documented playlist API and keep playback one-touch.
-        val playlistPlayerIntents = (vimuIntents + mxIntents + dddIntents +
-            uplayerIntents + media3Intents)
+        val playlistPlayerIntents = (justPlusIntents + vimuIntents + mxIntents +
+            dddIntents + uplayerIntents + media3Intents)
             .distinctBy { it.component?.packageName ?: it.getPackage() }
         val availablePackages = (
             handlers.map { it.activityInfo.packageName } +
