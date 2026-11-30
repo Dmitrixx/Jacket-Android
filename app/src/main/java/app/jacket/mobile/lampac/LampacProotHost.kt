@@ -25,6 +25,10 @@ class LampaProotHost(context: Context) : ProotHost {
     override val packageName: String = appContext.packageName
     override val cacheDir: File = File(appContext.cacheDir, "lampac-pr")
 
+    // The bundled pr-cli engine also sanitizes this legacy host-side bind path.
+    // Keep it present even though the app uses cacheDir above for its own cache.
+    val legacyCacheBindingDir: File = File(appContext.filesDir, "cache")
+
     override val dnsServers: List<String>
         get() {
             val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE)
@@ -99,6 +103,7 @@ object LampacProotBootstrap {
             host.prefixDir,
             host.homeDir,
             host.cacheDir,
+            host.legacyCacheBindingDir,
             File(host.prefixDir, "bin"),
             File(host.prefixDir, "tmp"),
             File(host.prefixDir, "etc/pr"),
