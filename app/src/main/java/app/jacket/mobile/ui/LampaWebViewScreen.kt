@@ -655,12 +655,19 @@ private class LampaAndroidBridge(
             selectedPlaylistTimeline != null -> selectedPlaylistTimeline
             else -> payloadTimeline
         }
+        val timelineHasSavedProgress = currentTimeline?.let {
+            it.optDouble("time", 0.0) > 0.0 || it.optDouble("percent", 0.0) > 0.0
+        } == true
         val timelinePosition = ExternalPlaybackProgress.resumePositionMillis(currentTimeline)
             .takeIf { it > 0L }
-            ?: payload.optDouble("position", 0.0)
-                .takeIf { it.isFinite() && it > 0.0 }
-                ?.let { (it * 1000.0).toLong() }
-                ?: 0L
+            ?: if (timelineHasSavedProgress) {
+                0L
+            } else {
+                payload.optDouble("position", 0.0)
+                    .takeIf { it.isFinite() && it > 0.0 }
+                    ?.let { (it * 1000.0).toLong() }
+                    ?: 0L
+            }
         if (playlistUris.size > 1) {
             LampacRuntimeState.appendLog(
                 "Внешний плеер: очередь серий — ${playlistUris.size}, " +
