@@ -11,7 +11,8 @@ internal data class ExternalPlaybackResultInput(
     val returnedUrl: String?,
     val positionMillis: Long,
     val durationMillis: Long,
-    val endBy: String?
+    val endBy: String?,
+    val isEnded: Boolean = false
 )
 
 /**
@@ -20,6 +21,19 @@ internal data class ExternalPlaybackResultInput(
  */
 internal object ExternalPlaybackProgress {
     private const val MX_RESULT_ACTION = "com.mxtech.intent.result.VIEW"
+    private const val VLC_RESULT_ACTION = "org.videolan.vlc.player.result"
+    private const val DDD_RESULT_ACTION = "top.rootu.dddplayer.intent.result.VIEW"
+    private const val UPLAYER_RESULT_ACTION = "com.uapplication.uplayer.result"
+    private val UPLAYER_RESULT_ACTIONS = setOf(
+        UPLAYER_RESULT_ACTION,
+        "com.uapplication.uplayer.beta.result"
+    )
+    private val MPV_RESULT_ACTIONS = setOf(
+        "is.xyz.mpv.MPVActivity.result",
+        "is.xyz.mpv.nightly.MPVActivity.result",
+        "is.xyz.mpv.debug.MPVActivity.result",
+        "live.mehiz.mpvkt.MPVActivity.result"
+    )
     private val VIMU_RESULT_ACTIONS = setOf(
         "net.gtvbox.videoplayer.result",
         "net.gtvbox.vimuhd.result"
@@ -50,10 +64,20 @@ internal object ExternalPlaybackProgress {
         val endBy = result.endBy.orEmpty()
         val vimuResult = result.action in VIMU_RESULT_ACTIONS
         val mxResult = result.action == MX_RESULT_ACTION
+        val vlcResult = result.action == VLC_RESULT_ACTION
+        val dddResult = result.action == DDD_RESULT_ACTION
+        val uplayerResult = result.action in UPLAYER_RESULT_ACTIONS
+        val mpvResult = result.action in MPV_RESULT_ACTIONS
 
+        val noDurationButPosition = result.positionMillis > 0L && result.durationMillis <= 0L
         val completion = endBy == "playback_completion" ||
-            vimuResult && result.resultCode == RESULT_FIRST_USER ||
-            !mxResult && !vimuResult && result.resultCode == RESULT_FIRST_USER
+            result.resultCode == RESULT_FIRST_USER ||
+            uplayerResult && result.resultCode == RESULT_OK && result.isEnded ||
+            dddResult && result.resultCode == RESULT_OK &&
+                result.positionMillis == 0L && result.durationMillis == 0L ||
+            mpvResult && result.resultCode == RESULT_OK &&
+                result.positionMillis == 0L && result.durationMillis == 0L ||
+            vlcResult && result.resultCode == RESULT_OK && noDurationButPosition
 
         val hasPosition = result.positionMillis > 0L && result.durationMillis > 0L
         val validPartialResult = when {
@@ -63,6 +87,10 @@ internal object ExternalPlaybackProgress {
                 RESULT_VIMU_ENDED,
                 RESULT_VIMU_START
             ) && hasPosition
+            vlcResult -> result.resultCode == RESULT_OK && (hasPosition || noDurationButPosition)
+            dddResult -> result.resultCode == RESULT_OK && hasPosition
+            uplayerResult -> result.resultCode == RESULT_OK && hasPosition
+            mpvResult -> result.resultCode == RESULT_OK && result.durationMillis > 0L
             else -> result.resultCode in setOf(
                 RESULT_OK,
                 RESULT_CANCELED,
@@ -83,7 +111,8 @@ internal object ExternalPlaybackProgress {
         val currentIndex = (if (returnedIndex >= 0) returnedIndex else startIndex)
             .coerceIn(0, items.length() - 1)
 
-        val reachedEndCredits = hasPosition &&
+        val reachedEndCredits = noDurationButPosition && vlcResult ||
+            hasPosition &&
             result.positionMillis.toDouble() / result.durationMillis.toDouble() >= 0.96
         val ended = completion || reachedEndCredits
         val durationSeconds = result.durationMillis.coerceAtLeast(0L) / 1000.0
