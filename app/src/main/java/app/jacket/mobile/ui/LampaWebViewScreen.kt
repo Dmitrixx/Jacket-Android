@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -613,12 +614,6 @@ private class LampaAndroidBridge(
             JSONObject(rawData.orEmpty().ifBlank { "{}" })
         }.getOrDefault(JSONObject())
         val title = payload.optString("title").takeIf { it.isNotBlank() } ?: "Видео"
-        val timelinePosition = payload.optJSONObject("timeline")
-            ?.optDouble("time", 0.0)
-            ?.takeIf { it > 0.0 }
-            ?.let { (it * 1000.0).toLong() }
-            ?: payload.optLong("position", 0L)
-
         val playlistUris = ArrayList<Uri>()
         val playlistTitles = ArrayList<String>()
         val playlistTimelines = ArrayList<JSONObject?>()
@@ -649,6 +644,23 @@ private class LampaAndroidBridge(
             urlCurrentIndex >= 0 -> urlCurrentIndex
             else -> 0
         }
+        val payloadTimeline = payload.optJSONObject("timeline")
+        val selectedPlaylistTimeline = playlistTimelines.getOrNull(playlistCurrentIndex)
+        val payloadHasResumeData = payloadTimeline != null && (
+            payloadTimeline.optDouble("time", 0.0) > 0.0 ||
+                payloadTimeline.optDouble("percent", 0.0) > 0.0
+            )
+        val currentTimeline = when {
+            payloadHasResumeData -> payloadTimeline
+            selectedPlaylistTimeline != null -> selectedPlaylistTimeline
+            else -> payloadTimeline
+        }
+        val timelinePosition = ExternalPlaybackProgress.resumePositionMillis(currentTimeline)
+            .takeIf { it > 0L }
+            ?: payload.optDouble("position", 0.0)
+                .takeIf { it.isFinite() && it > 0.0 }
+                ?.let { (it * 1000.0).toLong() }
+                ?: 0L
         if (playlistUris.size > 1) {
             LampacRuntimeState.appendLog(
                 "Внешний плеер: очередь серий — ${playlistUris.size}, " +
@@ -844,48 +856,51 @@ private class LampaAndroidBridge(
                 }
             }.getOrNull()
         }
-        // Preserve the player result by launching the chooser through the Activity Result API.
-        // MX and ViMu intents are added explicitly because their progress contracts differ
-        // from a generic video/* ACTION_VIEW activity.
-        val explicitPlayerIntents = (mxIntents + vimuIntents).distinctBy { it.component?.packageName ?: it.getPackage() }
+        // Keep the system's already-selected default application when one exists.
+        // If Android would normally show a resolver, select the first compatible
+        // handler instead of displaying a player menu on every playback.
+        val explicitPlayerIntents = (mxIntents + vimuIntents)
+            .distinctBy { it.component?.packageName ?: it.getPackage() }
         if (handlers.isEmpty() && explicitPlayerIntents.isEmpty()) return false
 
-        // Keep the normal resolver as the primary target so every installed video
-        // application remains selectable; API-specific MX/ViMu variants are shortcuts.
-        val primaryIntent = if (handlers.isNotEmpty()) {
-            playerIntent
-        } else {
-            explicitPlayerIntents.first()
+        val resolvedActivity = runCatching {
+            context.packageManager.resolveActivity(
+                playerIntent,
+                PackageManager.MATCH_DEFAULT_ONLY
+            )?.activityInfo
+        }.getOrNull()
+        val isSystemResolver = resolvedActivity?.let { activity ->
+            activity.name.contains("ResolverActivity", ignoreCase = true) ||
+                activity.name.contains("ChooserActivity", ignoreCase = true) ||
+                activity.packageName.contains("intentresolver", ignoreCase = true) ||
+                activity.packageName == "com.android.internal.app"
+        } == true
+        val availablePackages = (
+            handlers.map { it.activityInfo.packageName } +
+                explicitPlayerIntents.mapNotNull { it.component?.packageName ?: it.getPackage() }
+            ).toSet()
+        val preferredPackage = resolvedActivity?.packageName?.takeIf {
+            !isSystemResolver && it in availablePackages
         }
-        val additionalIntents = (if (handlers.isNotEmpty()) {
-            explicitPlayerIntents
-        } else {
-            explicitPlayerIntents.drop(1)
-        }).take(8)
-        val chooser = Intent.createChooser(primaryIntent, "Выберите видеоплеер").apply {
-            if (additionalIntents.isNotEmpty()) {
-                putExtra(Intent.EXTRA_INITIAL_INTENTS, additionalIntents.toTypedArray())
+        val selectedPackage = preferredPackage
+            ?: handlers.firstOrNull()?.activityInfo?.packageName
+            ?: explicitPlayerIntents.firstNotNullOfOrNull {
+                it.component?.packageName ?: it.getPackage()
             }
+        val selectedIntent = selectedPackage?.let { packageName ->
+            explicitPlayerIntents.firstOrNull {
+                (it.component?.packageName ?: it.getPackage()) == packageName
+            } ?: Intent(playerIntent).apply { setPackage(packageName) }
+        } ?: explicitPlayerIntents.firstOrNull()
+        if (selectedIntent == null) return false
 
-            // ViMu must be opened with application/vnd.gtvbox.filelist and its
-            // asusfilelist/asusnamelist extras. Hide its generic video/* resolver
-            // target so users cannot accidentally launch ViMu without the playlist.
-            val configuredVimuPackages = vimuIntents.mapNotNull { it.getPackage() }.toSet()
-            if (android.os.Build.VERSION.SDK_INT >= 24 && configuredVimuPackages.isNotEmpty()) {
-                val genericVimuComponents = handlers
-                    .filter { it.activityInfo.packageName in configuredVimuPackages }
-                    .map {
-                        ComponentName(it.activityInfo.packageName, it.activityInfo.name)
-                    }
-                    .toTypedArray()
-                if (genericVimuComponents.isNotEmpty()) {
-                    putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, genericVimuComponents)
-                }
-            }
-        }
+        LampacRuntimeState.appendLog(
+            "Внешний плеер: запускаю " + (selectedPackage ?: "совместимое приложение") +
+                " без меню выбора."
+        )
         mainHandler.post {
             try {
-                onLaunchExternalPlayer(chooser, sessionJson)
+                onLaunchExternalPlayer(selectedIntent, sessionJson)
             } catch (_: ActivityNotFoundException) {
                 Toast.makeText(
                     context,
