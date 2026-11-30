@@ -22,6 +22,40 @@ class ExternalPlaybackProgressTest {
             .toString()
 
     @Test
+    fun resumePositionUsesExactSavedTimeAndKeepsA15SecondEndBuffer() {
+        val timeline = JSONObject()
+            .put("time", 600.0)
+            .put("duration", 2_400.0)
+            .put("percent", 25.0)
+
+        assertEquals(600_000L, ExternalPlaybackProgress.resumePositionMillis(timeline))
+    }
+
+    @Test
+    fun resumePositionFallsBackToSavedPercentWhenExactTimeIsMissing() {
+        val timeline = JSONObject()
+            .put("duration", 3_600.0)
+            .put("percent", 25.0)
+
+        assertEquals(900_000L, ExternalPlaybackProgress.resumePositionMillis(timeline))
+    }
+
+    @Test
+    fun completedTimelineDoesNotResumeFromTheLastFewSeconds() {
+        val timeline = JSONObject()
+            .put("time", 2_350.0)
+            .put("duration", 2_400.0)
+            .put("percent", 98.0)
+
+        assertEquals(0L, ExternalPlaybackProgress.resumePositionMillis(timeline))
+    }
+
+    @Test
+    fun emptyTimelineDoesNotInventAResumePosition() {
+        assertEquals(0L, ExternalPlaybackProgress.resumePositionMillis(JSONObject()))
+    }
+
+    @Test
     fun mxPlayerUserStopSavesPositionForReturnedEpisode() {
         val report = ExternalPlaybackProgress.buildReport(
             sessionJson = session(),
