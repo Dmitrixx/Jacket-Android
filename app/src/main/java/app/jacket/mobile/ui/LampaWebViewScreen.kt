@@ -98,6 +98,13 @@ fun LampaWebViewScreen(
             val script = if (report != null) {
                 buildExternalPlaybackResultJavascript(report)
             } else {
+                if (resultIntent != null || result.resultCode != android.app.Activity.RESULT_CANCELED) {
+                    Toast.makeText(
+                        context,
+                        "Плеер не вернул прогресс просмотра. Используйте плеер с поддержкой отчёта о воспроизведении.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
                 "window.__lampaAndroidExternalPlaybackData = null;"
             }
             webViewReference.value?.post {
@@ -885,8 +892,10 @@ private const val EXTERNAL_PLAYBACK_RESULT_SCRIPT = """
                 typeof timelineApi.update !== 'function') return;
 
             var duration = isCompleted
-                ? (Number(timeline.duration) || Number(result.duration) || 0)
-                : (index === result.index ? Number(result.duration) || 0 : Number(timeline.duration) || 0);
+                ? (Number(timeline.duration) || 0)
+                : (index === result.index
+                    ? Number(result.duration) || Number(timeline.duration) || 0
+                    : Number(timeline.duration) || 0);
             var time = isCompleted
                 ? duration
                 : (index === result.index ? Number(result.time) || 0 : Number(timeline.time) || 0);
