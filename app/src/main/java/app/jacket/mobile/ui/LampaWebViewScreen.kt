@@ -1071,6 +1071,12 @@ private class LampaAndroidBridge(
                 "Внешний плеер: передано серий — ${playlistUris.size}, " +
                     "текущая серия — ${playlistCurrentIndex + 1}."
             )
+            if (playlistPlayerIntents.isEmpty()) {
+                LampacRuntimeState.appendLog(
+                    "Внешний плеер: не найдено установленного плеера с API очереди серий. " +
+                        "Обычный video/* плеер может открыть только текущую серию."
+                )
+            }
         } else {
             LampacRuntimeState.appendLog(
                 "Внешний плеер: Lampa передала одну ссылку; список серий не обнаружен."
