@@ -3,7 +3,7 @@
 ## 3.0.59 — External-player playback progress and watched episodes
 
 - Launch external video apps through Android Activity Results so Lampa can receive the playback position when a supported player closes.
-- Add explicit MX Player and ViMu result contracts, including playlist item identification and episode auto-next completion.
+- Add explicit MX Player and ViMu result contracts plus VLC, MPV and UPlayer result parsing, including playlist item identification and episode auto-next completion.
 - Write returned position, duration and completion state through Lampa Timeline so local resume progress and supported account sync receive the update.
 - Preserve the in-memory Lampa episode callbacks across the Android bridge so episodes opened in an external player can update their watched state.
 - Add regression tests for MX/ViMu progress, completion, auto-next and players that return no progress data.
