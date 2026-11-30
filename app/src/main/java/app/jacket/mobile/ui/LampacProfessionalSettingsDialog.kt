@@ -368,7 +368,8 @@ fun LampacProfessionalSettingsDialog(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .heightIn(min = 260.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Column(
