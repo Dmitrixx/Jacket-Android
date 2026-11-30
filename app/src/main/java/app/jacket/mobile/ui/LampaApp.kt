@@ -58,11 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
-private enum class TrackerTextField {
-    HOST,
-    USERNAME,
-    PASSWORD
-}
+private enum class TrackerTextField { HOST, USERNAME, PASSWORD }
 
 private data class TrackerTextEdit(
     val trackerId: String,
@@ -103,9 +99,6 @@ fun LampaApp(onExit: () -> Unit) {
     var trackerError by remember { mutableStateOf<String?>(null) }
     var trackerSettings by remember { mutableStateOf(emptyList<LampacTrackerAuth>()) }
     var expandedTrackerProxyId by remember { mutableStateOf<String?>(null) }
-    var trackerEditorId by remember { mutableStateOf<String?>(null) }
-    var trackerTextEditor by remember { mutableStateOf<TrackerTextEdit?>(null) }
-    var trackerTextDraft by remember { mutableStateOf("") }
     var installed by remember { mutableStateOf(false) }
     var checkingInstallation by remember { mutableStateOf(true) }
     var updatesVisible by remember { mutableStateOf(false) }
@@ -181,6 +174,563 @@ fun LampaApp(onExit: () -> Unit) {
 
     LaunchedEffect(trackersVisible) {
         if (trackersVisible) {
+            trackerLoading = true
+            trackerError = null
+            val result = withContext(Dispatchers.IO) {
+                runCatching { LampacRuntimeInstaller(context).readTrackerSettings() }
+            }
+            result.onSuccess { trackerSettings = it }
+                .onFailure { error -> trackerError = error.message ?: "Не удалось прочитать настройки трекеров" }
+            trackerLoading = false
+        }
+    }
+
+    LaunchedEffect(modulesVisible) {
+        if (modulesVisible) {
+            moduleLoading = true
+            moduleError = null
+            moduleSearch = ""
+            val result = withContext(Dispatchers.IO) {
+                runCatching { LampacRuntimeInstaller(context).readModuleSettings() }
+            }
+            result.onSuccess { settings ->
+                moduleList = settings.modules
+                enabledModuleIds = settings.enabledModuleIds
+            }.onFailure { error ->
+                moduleError = error.message ?: "Не удалось прочитать список модулей"
+            }
+            moduleLoading = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        key(webAssetRevision) {
+            LampaWebViewScreen(
+                modifier = Modifier.fillMaxSize(),
+                onBack = onExit,
+                onOpenLampacSettings = { settingsVisible = true },
+                onOpenAdBlockSettings = { adBlockSettingsVisible = true },
+                onOpenByeDpi = { byeDpiSettingsVisible = true },
+                adminPanelNavigationRequest = adminPanelNavigationRequest
+            )
+        }
+
+    }
+
+    if (settingsVisible) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) settingsVisible = false },
+            title = {
+                Text("Полный Lampac NextGen", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(runtime.message, fontWeight = FontWeight.Medium)
+                    when {
+                        progress != null -> {
+                            LinearProgressIndicator(
+                                progress = { progress.coerceIn(0, 100) / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("$progress%")
+                        }
+                        busy -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "Идёт подготовка или запуск. Не закрывайте это окно: ниже будут появляться этапы и сообщения сервера.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        "Устанавливается официальный полный серверный архив, .NET 10, Chromium, FFmpeg и GStreamer. Требуется несколько гигабайт свободной памяти. Настройки сервера сохраняются при обновлении приложения.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (installed) {
+                        TextButton(
+                            enabled = !busy && !moduleSaving && !lampaUpdating,
+                            onClick = {
+                                settingsVisible = false
+                                updatesVisible = true
+                            }
+                        ) {
+                            Text("Обновления Lampa и Lampac")
+                        }
+                        TextButton(
+                            enabled = !busy && !moduleSaving && !trackerSaving,
+                            onClick = {
+                                settingsVisible = false
+                                trackersVisible = true
+                            }
+                        ) {
+                            Text("Настройки торрент-трекеров")
+                        }
+                        TextButton(
+                            enabled = !busy && !moduleSaving,
+                            onClick = {
+                                settingsVisible = false
+                                modulesVisible = true
+                            }
+                        ) {
+                            Text("Выбрать загружаемые модули")
+                        }
+                        TextButton(
+                            enabled = !busy && !moduleSaving && !trackerSaving && !lampaUpdating,
+                            onClick = {
+                                settingsVisible = false
+                                professionalSettingsVisible = true
+                            }
+                        ) {
+                            Text("Профессиональное управление Lampac")
+                        }
+                        Text(
+                            "Ненужные модули можно отключить: они будут исключены из компиляции при следующем запуске Lampac.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Admin Panel защищена root-паролем. Сервер остаётся доступен только через 127.0.0.1.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(
+                            enabled = runtime.phase == LampacRuntimePhase.RUNNING,
+                            onClick = {
+                                settingsVisible = false
+                                adminPanelNavigationRequest += 1
+                            }
+                        ) {
+                            Text("Открыть Admin Panel")
+                        }
+                        TextButton(
+                            enabled = !adminPanelPasswordLoading,
+                            onClick = {
+                                coroutineScope.launch {
+                                    adminPanelPasswordLoading = true
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            LampacRuntimeInstaller(context).readAdminPanelPassword()
+                                        }
+                                    }
+                                    if (settingsVisible) {
+                                        adminPanelPassword = result.getOrNull()
+                                        adminPanelPasswordMessage = when {
+                                            result.isFailure -> result.exceptionOrNull()?.message
+                                                ?: "Не удалось прочитать root-пароль Lampac."
+                                            adminPanelPassword == null ->
+                                                "Пароль ещё не создан. Запустите Lampac и повторите запрос."
+                                            else -> null
+                                        }
+                                    }
+                                    adminPanelPasswordLoading = false
+                                }
+                            }
+                        ) {
+                            Text(if (adminPanelPasswordLoading) "Читаем пароль…" else "Показать root-пароль")
+                        }
+                        adminPanelPassword?.let { password ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("Пароль Admin Panel", fontWeight = FontWeight.Bold)
+                                    Text(password, style = MaterialTheme.typography.bodyMedium)
+                                    TextButton(
+                                        onClick = {
+                                            clipboardManager.setText(AnnotatedString(password))
+                                        }
+                                    ) {
+                                        Text("Копировать пароль")
+                                    }
+                                }
+                            }
+                        }
+                        adminPanelPasswordMessage?.let { message ->
+                            Text(message, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (runtime.logs.isNotEmpty()) {
+                        Text(
+                            "Журнал запуска • последние ${runtime.logs.size} сообщений",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 72.dp, max = 220.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .verticalScroll(runtimeLogScrollState),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                runtime.logs.forEach { line ->
+                                    Text(
+                                        line,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(runtime.logs.joinToString("\n")))
+                            }
+                        ) {
+                            Text("Копировать полный журнал")
+                        }
+                    } else if (busy) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                "Журнал пока пуст. Ожидаем вывод PRoot/.NET и сообщения о готовности Lampac…",
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        checkingInstallation -> {
+                            Button(enabled = false, onClick = {}) { Text("Проверка Lampac…") }
+                        }
+                        runtime.phase == LampacRuntimePhase.RUNNING -> {
+                            Button(
+                                enabled = !busy,
+                                onClick = { LampacRuntimeService.stop(context) }
+                            ) { Text("Остановить") }
+                        }
+                        installed -> {
+                            Button(
+                                enabled = !busy,
+                                onClick = { LampacRuntimeService.start(context) }
+                            ) { Text("Запустить") }
+                        }
+                        else -> {
+                            Button(
+                                enabled = !busy,
+                                onClick = { LampacRuntimeService.installAndStart(context) }
+                            ) { Text("Установить полный Lampac") }
+                        }
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { settingsVisible = false }
+                    ) { Text("Закрыть") }
+                }
+            }
+        )
+    }
+
+    if (adBlockSettingsVisible) {
+        AlertDialog(
+            onDismissRequest = { adBlockSettingsVisible = false },
+            title = { Text("Блокировка рекламы", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Удалять рекламу внутри видеопотока", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Удалять HLS-сегменты и DASH-периоды по cue/SCTE-35, DATERANGE, рекламным меткам и явным ad-именам в адресах сегментов и периодов.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = removeStreamAds,
+                            onCheckedChange = { enabled ->
+                                removeStreamAds = enabled
+                                context.getSharedPreferences(
+                                    AdBlockPolicy.PREFERENCES_NAME,
+                                    android.content.Context.MODE_PRIVATE
+                                ).edit().putBoolean(AdBlockPolicy.KEY_REMOVE_STREAM_ADS, enabled).apply()
+                            }
+                        )
+                    }
+                    Text(
+                        "Если реклама уже склеена с фильмом в общий MP4/TS или отдаётся без меток и отдельных рекламных адресов, безопасно отличить её от фильма по манифесту невозможно.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Рекламные домены", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Блокировать известные сторонние рекламные сети в запросах WebView.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = blockAdDomains,
+                            onCheckedChange = { enabled ->
+                                blockAdDomains = enabled
+                                context.getSharedPreferences(
+                                    AdBlockPolicy.PREFERENCES_NAME,
+                                    android.content.Context.MODE_PRIVATE
+                                ).edit().putBoolean(AdBlockPolicy.KEY_BLOCK_AD_DOMAINS, enabled).apply()
+                            }
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Аналитические трекеры", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Дополнительно блокировать известные сервисы аналитики. Некоторые сайты могут потерять статистику или отдельные функции.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = blockTrackers,
+                            onCheckedChange = { enabled ->
+                                blockTrackers = enabled
+                                context.getSharedPreferences(
+                                    AdBlockPolicy.PREFERENCES_NAME,
+                                    android.content.Context.MODE_PRIVATE
+                                ).edit().putBoolean(AdBlockPolicy.KEY_BLOCK_TRACKERS, enabled).apply()
+                            }
+                        )
+                    }
+                    Text(
+                        "Фильтр HLS/DASH применяется во встроенном плеере и при передаче потока во внешний плеер через локальный прокси. Реклама, уже встроенная в единый MP4/TS или неотличимая от фильма по манифесту, может остаться.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { adBlockSettingsVisible = false }) {
+                    Text("Готово")
+                }
+            }
+        )
+    }
+
+    if (byeDpiSettingsVisible) {
+        ByeDpiSettingsDialog(
+            onDismiss = { byeDpiSettingsVisible = false }
+        )
+    }
+
+    if (modulesVisible) {
+        val availableModules = moduleList.filter { it.enabledInManifest }
+        val filteredModules = moduleList.filter { module ->
+            moduleSearch.isBlank() ||
+                module.id.contains(moduleSearch, ignoreCase = true) ||
+                module.groupId?.contains(moduleSearch, ignoreCase = true) == true
+        }
+        val groupedModules = filteredModules.groupBy { it.groupId ?: "Основные модули" }
+        val allAvailableIds = availableModules.map { it.id }.toSet()
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!moduleSaving) {
+                    modulesVisible = false
+                    settingsVisible = true
+                }
+            },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Модули Lampac", fontWeight = FontWeight.Bold)
+                    Text(
+                        "${enabledModuleIds.intersect(allAvailableIds).size} из ${availableModules.size} включено",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Список читается из manifest.json установленного Lampac. Отключённые модули не будут компилироваться при запуске.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = !moduleLoading && !moduleSaving,
+                            onClick = { enabledModuleIds = allAvailableIds }
+                        ) { Text("Включить все") }
+                        TextButton(
+                            enabled = !moduleLoading && !moduleSaving,
+                            onClick = { enabledModuleIds = emptySet() }
+                        ) { Text("Отключить все") }
+                    }
+                    OutlinedTextField(
+                        value = moduleSearch,
+                        onValueChange = { moduleSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Поиск модуля") }
+                    )
+
+                    when {
+                        moduleLoading -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text("Читаем список модулей…")
+                        }
+                        moduleError != null -> {
+                            Text(
+                                moduleError.orEmpty(),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        moduleList.isEmpty() -> {
+                            Text("В установленном архиве не найдены manifest.json модулей.")
+                        }
+                        filteredModules.isEmpty() -> {
+                            Text("По этому запросу модули не найдены.")
+                        }
+                        else -> {
+                            groupedModules.forEach { (groupName, entries) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            groupName,
+                                            modifier = Modifier.weight(1f),
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        val groupIds = entries
+                                            .filter { it.enabledInManifest }
+                                            .map { it.id }
+                                            .toSet()
+                                        TextButton(
+                                            enabled = groupIds.isNotEmpty() && !moduleSaving,
+                                            onClick = { enabledModuleIds = enabledModuleIds + groupIds }
+                                        ) { Text("Все") }
+                                        TextButton(
+                                            enabled = groupIds.isNotEmpty() && !moduleSaving,
+                                            onClick = { enabledModuleIds = enabledModuleIds - groupIds }
+                                        ) { Text("Нет") }
+                                    }
+                                    entries.forEach { module ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = module.id in enabledModuleIds,
+                                                enabled = module.enabledInManifest && !moduleSaving,
+                                                onCheckedChange = { checked ->
+                                                    enabledModuleIds = if (checked) {
+                                                        enabledModuleIds + module.id
+                                                    } else {
+                                                        enabledModuleIds - module.id
+                                                    }
+                                                }
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(module.id, style = MaterialTheme.typography.bodyMedium)
+                                                if (!module.enabledInManifest) {
+                                                    Text(
+                                                        "Запрещён в manifest.json",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (moduleSaving) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("Сохраняем настройки модулей…")
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !moduleLoading && !moduleSaving && moduleError == null && moduleList.isNotEmpty(),
+                        onClick = {
+                            val restartAfterSave = runtime.phase == LampacRuntimePhase.RUNNING
+                            coroutineScope.launch {
+                                moduleSaving = true
+                                moduleError = null
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        LampacRuntimeInstaller(context).saveModuleSettings(enabledModuleIds)
+                                    }
+                                }
+                                moduleSaving = false
+                                result.onSuccess {
+                                    modulesVisible = false
+                                    settingsVisible = true
+                                    if (restartAfterSave) {
+                                        LampacRuntimeService.restart(context)
+                                    }
+                                }.onFailure { error ->
+                                    moduleError = error.message ?: "Не удалось сохранить список модулей"
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            when {
+                                moduleSaving -> "Сохранение…"
+                                runtime.phase == LampacRuntimePhase.RUNNING -> "Сохранить и перезапустить"
+                                else -> "Сохранить"
+                            }
+                        )
+                    }
+                    TextButton(
+                        enabled = !moduleSaving,
+                        onClick = {
+                            modulesVisible = false
+                            settingsVisible = true
+                        }
+                    ) { Text("Отмена") }
+                }
+            }
+
+        )
+    }
+
+    if (trackersVisible) {
         AlertDialog(
             onDismissRequest = {
                 if (!trackerSaving && trackerEditorId == null && trackerTextEditor == null) {
@@ -191,14 +741,11 @@ fun LampaApp(onExit: () -> Unit) {
             title = { Text("Настройки торрент-трекеров", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 560.dp)
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "Выберите трекер и откройте его отдельную карточку. Логин, пароль и адрес редактируются только после нажатия «Изменить» — клавиатура телевизора не будет появляться при обычной навигации по списку.",
+                        "Выберите трекер и откройте его отдельную карточку. Адрес, логин и пароль редактируются только по отдельной команде.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -207,46 +754,35 @@ fun LampaApp(onExit: () -> Unit) {
                         Text("Читаем сохранённые настройки…")
                     }
                     trackerSettings.forEachIndexed { index, tracker ->
-                        val (title, hint) = when (tracker.id) {
-                            "Rutor" -> "Rutor" to "Обычно доступен без регистрации."
-                            "Megapeer" -> "Megapeer" to "Настройки доступа и маршрутизации Megapeer."
-                            "TorrentBy" -> "Torrent.by" to "Обычно доступен без регистрации."
-                            "Rutracker" -> "RuTracker" to "Закрытый трекер. Нужны логин и пароль."
-                            "Toloka" -> "Толока" to "Закрытый трекер. Нужны логин и пароль."
-                            "Animelayer" -> "AnimeLayer" to "Нужна учётная запись AnimeLayer."
-                            "Selezen" -> "Selezen" to "Нужна учётная запись Selezen."
-                            "Lostfilm" -> "LostFilm" to "Доступ к поиску и загрузке раздач через аккаунт."
-                            "Kinozal" -> "Кинозал.ТВ" to "Можно пользоваться без аккаунта; авторизация расширяет доступ."
-                            "NNMClub" -> "NNMClub" to "Можно искать открытые раздачи; аккаунт нужен для закрытых."
-                            "Bitru" -> "Bitru" to "Обычно доступен без регистрации."
-                            "BigFanGroup" -> "BigFanGroup" to "Настройки доступа к индексатору BigFanGroup."
-                            "Anilibria" -> "AniLibria" to "Параметры доступа к Anime-трекеру."
-                            "Anifilm" -> "AniFilm" to "Параметры доступа к Anime-трекеру."
-                            else -> tracker.id to "Настройки авторизации трекера."
+                        val title = when (tracker.id) {
+                            "Rutor" -> "Rutor"
+                            "Megapeer" -> "Megapeer"
+                            "TorrentBy" -> "Torrent.by"
+                            "Rutracker" -> "RuTracker"
+                            "Toloka" -> "Толока"
+                            "Animelayer" -> "AnimeLayer"
+                            "Selezen" -> "Selezen"
+                            "Lostfilm" -> "LostFilm"
+                            "Kinozal" -> "Кинозал.ТВ"
+                            "NNMClub" -> "NNMClub"
+                            "Bitru" -> "Bitru"
+                            "BigFanGroup" -> "BigFanGroup"
+                            "Anilibria" -> "AniLibria"
+                            "Anifilm" -> "AniFilm"
+                            else -> tracker.id
                         }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
+                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(title, fontWeight = FontWeight.Bold)
                                     Text(
-                                        hint,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    val loginState = if (tracker.username.isBlank()) "логин не задан" else "логин задан"
-                                    val passwordState = if (tracker.password.isBlank()) "пароль не задан" else "пароль сохранён"
-                                    Text(
-                                        "$loginState • $passwordState",
+                                        (if (tracker.username.isBlank()) "логин не задан" else "логин задан") +
+                                            " • " +
+                                            (if (tracker.password.isBlank()) "пароль не задан" else "пароль сохранён"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -267,15 +803,13 @@ fun LampaApp(onExit: () -> Unit) {
                             }
                         }
                     }
-                    trackerError?.let { message ->
-                        Text(message, color = MaterialTheme.colorScheme.error)
-                    }
+                    trackerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (trackerSaving) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text("Сохраняем настройки трекеров…")
                     }
                     Text(
-                        "Прокси, адрес, логин и пароль задаются отдельно для каждого трекера. После сохранения работающий Lampac будет перезапущен.",
+                        "Настройки сохраняются в init.conf. После сохранения работающий Lampac будет перезапущен.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -292,9 +826,7 @@ fun LampaApp(onExit: () -> Unit) {
                                 trackerSaving = true
                                 trackerError = null
                                 val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        LampacRuntimeInstaller(context).saveTrackerSettings(valuesToSave)
-                                    }
+                                    runCatching { LampacRuntimeInstaller(context).saveTrackerSettings(valuesToSave) }
                                 }
                                 trackerSaving = false
                                 result.onSuccess {
@@ -303,19 +835,13 @@ fun LampaApp(onExit: () -> Unit) {
                                     trackerTextEditor = null
                                     settingsVisible = true
                                     if (restartAfterSave) LampacRuntimeService.restart(context)
-                                }.onFailure { error ->
-                                    trackerError = error.message ?: "Не удалось сохранить настройки трекеров"
-                                }
+                                }.onFailure { trackerError = it.message ?: "Не удалось сохранить настройки трекеров" }
                             }
                         }
                     ) {
-                        Text(
-                            when {
-                                trackerSaving -> "Сохранение…"
-                                runtime.phase == LampacRuntimePhase.RUNNING -> "Сохранить и перезапустить"
-                                else -> "Сохранить"
-                            }
-                        )
+                        Text(if (trackerSaving) "Сохранение…" else if (runtime.phase == LampacRuntimePhase.RUNNING) {
+                            "Сохранить и перезапустить"
+                        } else "Сохранить")
                     }
                     TextButton(
                         enabled = !trackerSaving,
@@ -336,102 +862,64 @@ fun LampaApp(onExit: () -> Unit) {
         if (index >= 0) {
             val tracker = trackerSettings[index]
             AlertDialog(
-                onDismissRequest = {
-                    if (!trackerSaving && trackerTextEditor == null) trackerEditorId = null
-                },
+                onDismissRequest = { if (!trackerSaving && trackerTextEditor == null) trackerEditorId = null },
                 title = { Text("Трекер • $editorId", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 560.dp)
-                            .verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Адрес сайта", fontWeight = FontWeight.Medium)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                tracker.host.ifBlank { "Адрес по умолчанию" },
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            TextButton(
-                                enabled = !trackerSaving,
-                                onClick = {
-                                    trackerTextDraft = tracker.host
-                                    trackerTextEditor = TrackerTextEdit(editorId, TrackerTextField.HOST)
-                                }
-                            ) { Text(if (tracker.host.isBlank()) "Задать" else "Изменить") }
+                            Text(tracker.host.ifBlank { "Адрес по умолчанию" }, Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                trackerTextDraft = tracker.host
+                                trackerTextEditor = TrackerTextEdit(editorId, TrackerTextField.HOST)
+                            }) { Text(if (tracker.host.isBlank()) "Задать" else "Изменить") }
                         }
                         Text("Авторизация", fontWeight = FontWeight.Medium)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                tracker.username.ifBlank { "Логин не задан" },
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            TextButton(
-                                enabled = !trackerSaving,
-                                onClick = {
-                                    trackerTextDraft = tracker.username
-                                    trackerTextEditor = TrackerTextEdit(editorId, TrackerTextField.USERNAME)
-                                }
-                            ) { Text(if (tracker.username.isBlank()) "Задать логин" else "Изменить") }
+                            Text(tracker.username.ifBlank { "Логин не задан" }, Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                trackerTextDraft = tracker.username
+                                trackerTextEditor = TrackerTextEdit(editorId, TrackerTextField.USERNAME)
+                            }) { Text(if (tracker.username.isBlank()) "Задать логин" else "Изменить") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (tracker.password.isBlank()) "Пароль не задан" else "Пароль сохранён ••••••••",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            TextButton(
-                                enabled = !trackerSaving,
-                                onClick = {
-                                    trackerTextDraft = tracker.password
-                                    trackerTextEditor = TrackerTextEdit(editorId, TrackerTextField.PASSWORD)
-                                }
-                            ) { Text(if (tracker.password.isBlank()) "Задать пароль" else "Изменить") }
+                            Text(if (tracker.password.isBlank()) "Пароль не задан" else "Пароль сохранён ••••••••",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                trackerTextDraft = tracker.password
+                                trackerTextEditor = TrackerTextEdit(editorId, TrackerTextField.PASSWORD)
+                            }) { Text(if (tracker.password.isBlank()) "Задать пароль" else "Изменить") }
                         }
                         HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Прокси для поиска и API", modifier = Modifier.weight(1f))
-                            Switch(
-                                checked = tracker.useProxy,
-                                enabled = !trackerSaving,
-                                onCheckedChange = { enabled ->
-                                    trackerSettings = trackerSettings.toMutableList().also {
-                                        it[index] = tracker.copy(useProxy = enabled)
-                                    }
+                            Text("Прокси для поиска и API", Modifier.weight(1f))
+                            Switch(checked = tracker.useProxy, onCheckedChange = { enabled ->
+                                trackerSettings = trackerSettings.toMutableList().also {
+                                    it[index] = tracker.copy(useProxy = enabled)
                                 }
-                            )
+                            })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Прокси для потоков", modifier = Modifier.weight(1f))
-                            Switch(
-                                checked = tracker.useProxyStream,
-                                enabled = !trackerSaving,
-                                onCheckedChange = { enabled ->
-                                    trackerSettings = trackerSettings.toMutableList().also {
-                                        it[index] = tracker.copy(useProxyStream = enabled)
-                                    }
+                            Text("Прокси для потоков", Modifier.weight(1f))
+                            Switch(checked = tracker.useProxyStream, onCheckedChange = { enabled ->
+                                trackerSettings = trackerSettings.toMutableList().also {
+                                    it[index] = tracker.copy(useProxyStream = enabled)
                                 }
-                            )
+                            })
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Профиль прокси", fontWeight = FontWeight.Medium)
-                            Text(
-                                tracker.globalNameProxy.ifBlank { "Общий прокси Lampac" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text(tracker.globalNameProxy.ifBlank { "Общий прокси Lampac" },
+                                style = MaterialTheme.typography.bodySmall)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(
-                                    enabled = !trackerSaving,
-                                    onClick = {
-                                        expandedTrackerProxyId =
-                                            if (expandedTrackerProxyId == tracker.id) null else tracker.id
-                                    }
-                                ) { Text("Выбрать профиль") }
+                                TextButton(onClick = {
+                                    expandedTrackerProxyId = if (expandedTrackerProxyId == tracker.id) null else tracker.id
+                                }) { Text("Выбрать профиль") }
                                 DropdownMenu(
                                     expanded = expandedTrackerProxyId == tracker.id,
                                     onDismissRequest = { expandedTrackerProxyId = null }
@@ -459,18 +947,13 @@ fun LampaApp(onExit: () -> Unit) {
                                 }
                             }
                             if (tracker.availableProxyNames.isEmpty()) {
-                                Text(
-                                    "Именованных профилей нет. Добавьте их в «Профессиональное управление → Прокси».",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Text("Именованных профилей нет. Добавьте их в «Профессиональное управление → Прокси».",
+                                    style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { trackerEditorId = null }) { Text("Готово") }
-                }
+                confirmButton = { TextButton(onClick = { trackerEditorId = null }) { Text("Готово") } }
             )
         }
     }
@@ -480,13 +963,11 @@ fun LampaApp(onExit: () -> Unit) {
         AlertDialog(
             onDismissRequest = { trackerTextEditor = null },
             title = {
-                Text(
-                    when (editTarget.field) {
-                        TrackerTextField.HOST -> "Адрес трекера"
-                        TrackerTextField.USERNAME -> "Логин • ${editTarget.trackerId}"
-                        TrackerTextField.PASSWORD -> "Пароль • ${editTarget.trackerId}"
-                    }
-                )
+                Text(when (editTarget.field) {
+                    TrackerTextField.HOST -> "Адрес трекера"
+                    TrackerTextField.USERNAME -> "Логин • " + editTarget.trackerId
+                    TrackerTextField.PASSWORD -> "Пароль • " + editTarget.trackerId
+                })
             },
             text = {
                 OutlinedTextField(
@@ -494,40 +975,31 @@ fun LampaApp(onExit: () -> Unit) {
                     onValueChange = { trackerTextDraft = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = {
-                        Text(
-                            when (editTarget.field) {
-                                TrackerTextField.HOST -> "https://example.org"
-                                TrackerTextField.USERNAME -> "Логин"
-                                TrackerTextField.PASSWORD -> "Пароль"
-                            }
-                        )
-                    },
+                    label = { Text(when (editTarget.field) {
+                        TrackerTextField.HOST -> "https://example.org"
+                        TrackerTextField.USERNAME -> "Логин"
+                        TrackerTextField.PASSWORD -> "Пароль"
+                    }) },
                     visualTransformation = if (editTarget.field == TrackerTextField.PASSWORD) {
                         PasswordVisualTransformation()
                     } else androidx.compose.ui.text.input.VisualTransformation.None
                 )
             },
             confirmButton = {
-                Button(
-                    enabled = index >= 0 && !trackerSaving,
-                    onClick = {
-                        if (index >= 0) {
-                            val old = trackerSettings[index]
-                            val updated = when (editTarget.field) {
-                                TrackerTextField.HOST -> old.copy(host = trackerTextDraft.trim())
-                                TrackerTextField.USERNAME -> old.copy(username = trackerTextDraft)
-                                TrackerTextField.PASSWORD -> old.copy(password = trackerTextDraft)
-                            }
-                            trackerSettings = trackerSettings.toMutableList().also { it[index] = updated }
+                Button(enabled = index >= 0 && !trackerSaving, onClick = {
+                    if (index >= 0) {
+                        val old = trackerSettings[index]
+                        val updated = when (editTarget.field) {
+                            TrackerTextField.HOST -> old.copy(host = trackerTextDraft.trim())
+                            TrackerTextField.USERNAME -> old.copy(username = trackerTextDraft)
+                            TrackerTextField.PASSWORD -> old.copy(password = trackerTextDraft)
                         }
-                        trackerTextEditor = null
+                        trackerSettings = trackerSettings.toMutableList().also { it[index] = updated }
                     }
-                ) { Text("Применить") }
+                    trackerTextEditor = null
+                }) { Text("Применить") }
             },
-            dismissButton = {
-                TextButton(onClick = { trackerTextEditor = null }) { Text("Отмена") }
-            }
+            dismissButton = { TextButton(onClick = { trackerTextEditor = null }) { Text("Отмена") } }
         )
     }
 
