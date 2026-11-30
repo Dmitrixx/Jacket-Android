@@ -45,13 +45,6 @@ internal object ExternalPlaybackProgress {
     private const val RESULT_VIMU_ENDED = 2
     private const val RESULT_VIMU_START = 3
 
-    /**
-     * Session JSON shape:
-     * { "currentIndex": 0, "items": [{"url": "..."}] }
-     *
-     * Report JSON contains the selected item, progress in seconds, and indices
-     * that should be marked as opened/completed after playlist auto-next.
-     */
     /** Resolve the saved Lampa resume point into Android Intent milliseconds. */
     fun resumePositionMillis(timeline: JSONObject?): Long {
         if (timeline == null) return 0L
@@ -86,6 +79,13 @@ internal object ExternalPlaybackProgress {
         return (safePosition * 1000.0).toLong().coerceAtLeast(0L)
     }
 
+    /**
+     * Session JSON shape:
+     * { "currentIndex": 0, "items": [{"url": "..."}] }
+     *
+     * Report JSON contains the selected item, progress in seconds, and indices
+     * that should be marked as opened/completed after playlist auto-next.
+     */
     fun buildReport(
         sessionJson: String,
         result: ExternalPlaybackResultInput
