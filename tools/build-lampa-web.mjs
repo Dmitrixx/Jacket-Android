@@ -64,12 +64,16 @@ const embeddedAndroidShellCompatibility = {
                 .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
         }
 
+        // Preserve the original in-memory playlist, including per-episode callbacks.
+        // JSON serialization for Android Intents would otherwise discard those functions.
+        window.__lampaAndroidExternalPlaybackData = torrentData;
         if (AndroidJS.openExternalPlayer(torrentData.url, JSON.stringify(torrentData))) {
             data.url = torrentData.url;
             data.playlist = torrentData.playlist;
             listener.send('external', torrentData);
         }
         else {
+            window.__lampaAndroidExternalPlaybackData = null;
             launchInner();
         }
     }
@@ -93,10 +97,16 @@ const embeddedAndroidShellCompatibility = {
     else if (
         navigator.userAgent.toLowerCase().indexOf('lampa-android') >= 0 &&
         typeof AndroidJS !== 'undefined' &&
-        typeof AndroidJS.openExternalPlayer === 'function' &&
-        AndroidJS.openExternalPlayer(data.url, JSON.stringify(data))
-    ){
-        listener.send('external', data)
+        typeof AndroidJS.openExternalPlayer === 'function'
+    ) {
+        window.__lampaAndroidExternalPlaybackData = data;
+        if (AndroidJS.openExternalPlayer(data.url, JSON.stringify(data))) {
+            listener.send('external', data)
+        }
+        else {
+            window.__lampaAndroidExternalPlaybackData = null;
+            launchInner();
+        }
     }
     else launchInner()
 
@@ -314,6 +324,9 @@ if (!builtAppJs.includes("lampa-android")) {
 }
 if (!builtAppJs.includes("openExternalPlayer")) {
   throw new Error("The external Android player integration is missing from the Lampa bundle");
+}
+if (!builtAppJs.includes("__lampaAndroidExternalPlaybackData")) {
+  throw new Error("The external Android playback-result session hook is missing from the Lampa bundle");
 }
 if (!torrentExternalHandoffPatched || !builtAppJs.includes("openExternalPlayer")) {
   throw new Error("The external Android torrent handoff is missing from the Lampa bundle");
