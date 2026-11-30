@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -83,6 +84,7 @@ fun LampacProfessionalSettingsDialog(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val tabsFocusRequester = remember { FocusRequester() }
+    val categoryFocusRequester = remember { FocusRequester() }
     val diagnosticsScrollFocusRequester = remember { FocusRequester() }
     val diagnosticsScrollState = rememberScrollState()
 
@@ -167,11 +169,19 @@ fun LampacProfessionalSettingsDialog(
     }
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
+            "config" -> if (!loading) categoryFocusRequester.requestFocus()
             "backups" -> loadBackups()
             "diagnostics" -> {
                 runDiagnostics()
                 diagnosticsScrollFocusRequester.requestFocus()
             }
+        }
+    }
+    LaunchedEffect(selectedTab, loading) {
+        // On Android TV move focus into the actual category selector after the
+        // configuration has loaded; the row is otherwise easy to skip with D-pad.
+        if (selectedTab == "config" && !loading) {
+            categoryFocusRequester.requestFocus()
         }
     }
 
@@ -324,14 +334,36 @@ fun LampacProfessionalSettingsDialog(
                                 .fillMaxWidth()
                                 .focusGroup()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            categories.forEach { category ->
-                                TextButton(onClick = { selectedCategory = category }) {
-                                    Text(if (selectedCategory == category) "[$category]" else category)
+                            categories.forEachIndexed { index, category ->
+                                val focusModifier = if (index == 0) {
+                                    Modifier.focusRequester(categoryFocusRequester)
+                                } else Modifier
+                                if (selectedCategory == category) {
+                                    Button(
+                                        modifier = focusModifier,
+                                        enabled = !saving,
+                                        onClick = { selectedCategory = category }
+                                    ) {
+                                        Text(category, maxLines = 1, softWrap = false)
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        modifier = focusModifier,
+                                        enabled = !saving,
+                                        onClick = { selectedCategory = category }
+                                    ) {
+                                        Text(category, maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }
+                        Text(
+                            "Раздел «$selectedCategory» • параметров: ${matchingKeys.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
     
                         if (selectedCategory == "Прокси" && root != null) {
                             Button(
