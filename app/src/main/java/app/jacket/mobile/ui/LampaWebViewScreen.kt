@@ -870,7 +870,8 @@ private const val EXTERNAL_PLAYBACK_RESULT_SCRIPT = """
             var item = itemAt(index);
             if (!item) return;
 
-            var timeline = item.timeline || (items.length === 1 ? data.timeline : null);
+            var timeline = item.timeline ||
+                (index === Number(result.index) ? data.timeline : null);
             if (!timeline || typeof timeline.hash === 'undefined' ||
                 String(timeline.hash) === '0' || !timelineApi ||
                 typeof timelineApi.update !== 'function') return;
