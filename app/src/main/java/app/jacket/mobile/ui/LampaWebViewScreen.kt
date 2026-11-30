@@ -81,10 +81,18 @@ fun LampaWebViewScreen(
                 ExternalPlaybackResultInput(
                     action = resultIntent?.action,
                     resultCode = result.resultCode,
-                    returnedUrl = resultIntent?.data?.toString(),
-                    positionMillis = resultIntent?.longExtraCompat("position") ?: 0L,
-                    durationMillis = resultIntent?.longExtraCompat("duration") ?: 0L,
-                    endBy = resultIntent?.getStringExtra("end_by")
+                    returnedUrl = resultIntent?.data?.toString()
+                        ?: resultIntent?.getStringExtra("extra_uri"),
+                    positionMillis = resultIntent?.longExtraCompat(
+                        if (resultIntent?.action == "org.videolan.vlc.player.result") "extra_position"
+                        else "position"
+                    ) ?: 0L,
+                    durationMillis = resultIntent?.longExtraCompat(
+                        if (resultIntent?.action == "org.videolan.vlc.player.result") "extra_duration"
+                        else "duration"
+                    ) ?: 0L,
+                    endBy = resultIntent?.getStringExtra("end_by"),
+                    isEnded = resultIntent?.getBooleanExtra("isEnded", false) == true
                 )
             )
             val script = if (report != null) {
