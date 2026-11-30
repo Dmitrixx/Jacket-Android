@@ -524,9 +524,23 @@ class LampacRuntimeService : Service() {
      * CDN failures. Diagnostics are written to the visible Lampac runtime log.
      */
     private suspend fun verifyProviderRegistration() = withContext(Dispatchers.IO) {
-        val expected = setOf("filmix")
+        // Filmix is optional in the TV module selector. Do not emit a false
+        // startup warning when the user intentionally excluded it in SkipModules
+        // (or excluded its OnlinePaid parent group).
+        val enabledModules = runCatching {
+            LampacRuntimeInstaller(applicationContext).readModuleSettings().enabledModuleIds
+        }.onFailure {
+            LampacRuntimeState.appendLog(
+                "Не удалось прочитать список включённых модулей для проверки Filmix: ${safeMessage(it)}"
+            )
+        }.getOrNull()
+        val filmixExpected = enabledModules == null || "Filmix" in enabledModules
         val withSearch = readLoopbackDiagnostic("/lite/withsearch")
-        if (withSearch == null) {
+        if (!filmixExpected) {
+            LampacRuntimeState.appendLog(
+                "Filmix отключён в настройках модулей (SkipModules); отсутствие в реестре источников ожидаемо."
+            )
+        } else if (withSearch == null) {
             LampacRuntimeState.appendLog("Проверка Filmix: не удалось прочитать /lite/withsearch.")
         } else {
             runCatching {
@@ -536,12 +550,12 @@ class LampacRuntimeService : Service() {
                     .map { it.lowercase() }
                     .toSet()
             }.onSuccess { registered ->
-                val missingProviders = expected - registered
-                if (missingProviders.isEmpty()) {
+                if ("filmix" in registered) {
                     LampacRuntimeState.appendLog("Lampac зарегистрировал источник Filmix.")
                 } else {
                     LampacRuntimeState.appendLog(
-                        "Lampac не зарегистрировал: ${missingProviders.joinToString(", ")}. Проверьте загрузку модулей."
+                        "Filmix включён, но не зарегистрирован в /lite/withsearch. " +
+                            "Проверьте manifest.json и ошибки компиляции модуля."
                     )
                 }
             }.onFailure {
