@@ -139,10 +139,10 @@ const embeddedAndroidShellCompatibility = {
 
       // Lampa defaults Android devices to Android.openPlayer(), not to the final
       // fallback branch below. Route this actual default branch through our host bridge.
-      const upstreamAndroidLaunch = \`            Android.openPlayer(data.url, data)
+      const upstreamAndroidLaunch = `            Android.openPlayer(data.url, data)
 
-            listener.send('external',data)\`;
-      const externalAndroidLaunch = \`            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
+            listener.send('external',data)`;
+      const externalAndroidLaunch = `            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
                 typeof window.Lampa.PlayerPlaylist.get === 'function'
                 ? window.Lampa.PlayerPlaylist.get()
                 : [];
@@ -205,7 +205,7 @@ const embeddedAndroidShellCompatibility = {
             }
             data.url = externalData.url;
             data.playlist = externalData.playlist;
-            listener.send('external', externalData)\`;
+            listener.send('external', externalData)`;
       const androidLaunchOccurrences = code.split(upstreamAndroidLaunch).length - 1;
       if (androidLaunchOccurrences !== 1) {
         throw new Error(
