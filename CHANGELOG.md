@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.61 — ViMu single-stream handoff and torrent diagnostics
+
+- Launch ViMu with a package-specific intent for both single videos and playlists; provide its documented filename, resume position, and resume flag for single streams.
+- Report ViMu Engine result code 4 in the visible Lampac log instead of treating a player-side open failure as a generic missing-progress result.
+- Log TorrServer HTTP status, content type, requested and returned byte ranges, time to first data, transferred bytes, and average stream throughput without exposing stream URLs or query tokens.
+- Keep the ViMu playlist MIME type and version-aware asusfilelist/asusnamelist handling for series.
+
 ## 3.0.60 — ViMu episode queue, live Lampac startup and TV settings navigation
 
 - Read the active episode queue from Lampa PlayerPlaylist before opening external players; preserve episode callbacks and the selected episode index.
