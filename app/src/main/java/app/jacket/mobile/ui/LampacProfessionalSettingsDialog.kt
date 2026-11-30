@@ -957,13 +957,16 @@ private fun JsonScalarSetting(
             normalized.contains(it)
         }
     }
-    var visible by remember(path.joinToString(".")) { mutableStateOf(false) }
+    val integer = current is Int || current is Long
+    var editorVisible by remember(path.joinToString("."), current) { mutableStateOf(false) }
     var draft by remember(path.joinToString("."), current) {
         mutableStateOf(current?.toString().orEmpty())
     }
+    var revealSecret by remember(path.joinToString(".")) { mutableStateOf(false) }
+    var validationError by remember(path.joinToString(".")) { mutableStateOf<String?>(null) }
 
-    when (current) {
-        is Boolean -> Row(
+    if (current is Boolean) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = (depth * 10).dp, top = 3.dp, bottom = 3.dp),
@@ -972,49 +975,108 @@ private fun JsonScalarSetting(
             Text(title, modifier = Modifier.weight(1f))
             Switch(checked = current, onCheckedChange = { onChange(path, it) })
         }
-        is Number -> {
-            val integer = current is Int || current is Long
-            OutlinedTextField(
-                value = draft,
-                onValueChange = {
-                    draft = it
-                    val parsed: Number? = if (integer) it.toLongOrNull() else it.toDoubleOrNull()
-                    if (parsed != null) onChange(path, parsed)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = (depth * 10).dp, top = 3.dp, bottom = 3.dp),
-                singleLine = true,
-                label = { Text(title) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-        }
-        else -> Row(
+    } else {
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = (depth * 10).dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+            shape = RoundedCornerShape(8.dp)
         ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = {
-                    draft = it
-                    onChange(path, it)
-                },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text(title) },
-                visualTransformation = if (secret && !visible) PasswordVisualTransformation()
-                    else VisualTransformation.None
-            )
-            if (secret) {
-                TextButton(onClick = { visible = !visible }) {
-                    Text(if (visible) "Скрыть" else "Показать")
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(title, fontWeight = FontWeight.Medium)
+                    Text(
+                        when {
+                            current == null -> "Не задано"
+                            secret -> "••••••••"
+                            else -> current.toString().ifBlank { "Пустое значение" }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        draft = current?.toString().orEmpty()
+                        validationError = null
+                        revealSecret = false
+                        editorVisible = true
+                    }
+                ) {
+                    Text(if (current == null) "Задать" else "Изменить")
                 }
             }
-            if (current == null) {
-                TextButton(onClick = { onChange(path, "") }) { Text("Задать") }
-            }
+        }
+
+        if (editorVisible) {
+            AlertDialog(
+                onDismissRequest = { editorVisible = false },
+                title = { Text(title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = {
+                                draft = it
+                                validationError = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(title) },
+                            keyboardOptions = if (current is Number) {
+                                KeyboardOptions(keyboardType = KeyboardType.Number)
+                            } else {
+                                KeyboardOptions.Default
+                            },
+                            visualTransformation = if (secret && !revealSecret) {
+                                PasswordVisualTransformation()
+                            } else {
+                                VisualTransformation.None
+                            },
+                            trailingIcon = if (secret) {
+                                {
+                                    TextButton(onClick = { revealSecret = !revealSecret }) {
+                                        Text(if (revealSecret) "Скрыть" else "Показать")
+                                    }
+                                }
+                            } else null
+                        )
+                        validationError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val newValue: Any? = when (current) {
+                            is Number -> if (integer) draft.toLongOrNull() else draft.toDoubleOrNull()
+                            else -> draft
+                        }
+                        if (newValue == null) {
+                            validationError = if (current is Number) {
+                                "Укажи корректное числовое значение."
+                            } else {
+                                "Значение не может быть пустым."
+                            }
+                        } else {
+                            onChange(path, newValue)
+                            editorVisible = false
+                        }
+                    }) { Text("Применить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editorVisible = false }) { Text("Отмена") }
+                }
+            )
         }
     }
 }
@@ -1026,8 +1088,9 @@ private fun JsonArraySetting(
     path: List<String>,
     onChange: (List<String>, Any) -> Unit
 ) {
-    var expanded by remember(path.joinToString(".")) { mutableStateOf(false) }
-    var focused by remember(path.joinToString(".")) { mutableStateOf(false) }
+    var editorVisible by remember(path.joinToString("."), value.toString()) {
+        mutableStateOf(false)
+    }
     var draft by remember(path.joinToString("."), value.toString()) {
         mutableStateOf(value.toString(2))
     }
@@ -1038,60 +1101,71 @@ private fun JsonArraySetting(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         shape = RoundedCornerShape(8.dp)
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused }
-                    .background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (focused) 0.16f else 0f),
-                        RoundedCornerShape(6.dp)
-                    )
-                    .clickable { expanded = !expanded },
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(if (expanded) "▾" else "▸")
-                Spacer(Modifier.width(8.dp))
+                Text(title, fontWeight = FontWeight.Medium)
                 Text(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    fontWeight = FontWeight.Medium,
-                    color = if (focused) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface
+                    value.length().toString() + " элементов",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(value.length().toString() + " элементов",
-                    style = MaterialTheme.typography.bodySmall)
             }
-            if (expanded) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it; validationError = null },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 90.dp, max = 210.dp),
-                    minLines = 3,
-                    label = { Text("JSON-массив") }
-                )
-                validationError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall)
+            TextButton(
+                onClick = {
+                    draft = value.toString(2)
+                    validationError = null
+                    editorVisible = true
                 }
-                TextButton(
-                    onClick = {
-                        runCatching { JSONTokener(draft).nextValue() }
-                            .onSuccess { parsed ->
-                                if (parsed is JSONArray) {
-                                    onChange(path, parsed)
-                                    validationError = null
-                                } else {
-                                    validationError = "Ожидается JSON-массив [ … ]."
-                                }
-                            }
-                            .onFailure { validationError = it.message ?: "Некорректный JSON" }
-                    }
-                ) { Text("Применить массив") }
-            }
+            ) { Text("Изменить") }
         }
+    }
+
+    if (editorVisible) {
+        AlertDialog(
+            onDismissRequest = { editorVisible = false },
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it; validationError = null },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 300.dp),
+                        minLines = 4,
+                        label = { Text("JSON-массив") }
+                    )
+                    validationError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    runCatching { JSONTokener(draft).nextValue() }
+                        .onSuccess { parsed ->
+                            if (parsed is JSONArray) {
+                                onChange(path, parsed)
+                                validationError = null
+                                editorVisible = false
+                            } else {
+                                validationError = "Ожидается JSON-массив [ … ]."
+                            }
+                        }
+                        .onFailure { validationError = it.message ?: "Некорректный JSON" }
+                }) { Text("Применить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editorVisible = false }) { Text("Отмена") }
+            }
+        )
     }
 }
 
