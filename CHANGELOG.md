@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.63 — Direct external playback and accurate resume position
+
+- Remove the in-app external-player chooser: launch Android's existing default video app, or automatically select the first compatible handler when no default is configured.
+- Keep dedicated MX Player and ViMu intents so their playlist and playback-result integrations remain available.
+- Resolve the selected episode's saved Lampa timeline from either the current playback object or its playlist item.
+- Restore playback from the saved timestamp, falling back to the saved percentage when an exact timestamp is unavailable; preserve Lampa's completed-episode behavior.
+- Convert Lampa's fallback position value from seconds to Android intent milliseconds and add regression tests for resume-position calculation.
+
 ## 3.0.62 — TV-first tracker editor, focus-driven Lampac sections and precise ViMu playlist start
 
 - Replace the all-trackers text-field wall with a D-pad-friendly tracker list and a separate per-tracker editor; edit host, username, and password only after explicit selection, and keep proxy/API and stream routing controls in the same tracker card.
