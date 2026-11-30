@@ -82,6 +82,23 @@ const embeddedAndroidShellCompatibility = {
             torrentData.playlist.push(Object.assign({}, data, { url: torrentData.url }));
         }
 
+        // Resolve the selected episode before the Android bridge serializes this
+        // session. Comparing only the final URL is fragile: TorServer can switch
+        // preload/play query flags or proxy origins while preserving the file id.
+        const currentPlaylist = Array.isArray(torrentData.playlist) ? torrentData.playlist : [];
+        const sameEpisode = item => {
+            if (!item) return false;
+            if (item.id != null && data.id != null &&
+                String(item.id) === String(data.id)) return true;
+            if (item.path && data.path && item.path === data.path) return true;
+            if (item.url === torrentData.url || item.url === data.url) return true;
+            return item.episode != null && data.episode != null &&
+                String(item.episode) === String(data.episode) &&
+                String(item.season || '') === String(data.season || '');
+        };
+        const selectedIndex = currentPlaylist.findIndex(sameEpisode);
+        torrentData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
+
         // Preserve the original in-memory playlist, including per-episode callbacks.
         // JSON serialization for Android Intents would otherwise discard those functions.
         window.__lampaAndroidExternalPlaybackData = torrentData;
@@ -137,6 +154,15 @@ const embeddedAndroidShellCompatibility = {
             !externalData.playlist.some(item => item.url === externalData.url)) {
             externalData.playlist.push(Object.assign({}, data, { url: externalData.url }));
         }
+        const selectedIndex = externalData.playlist.findIndex(item =>
+            item.url === externalData.url ||
+            (item.id != null && data.id != null && String(item.id) === String(data.id)) ||
+            (item.path && data.path && item.path === data.path) ||
+            (item.episode != null && data.episode != null &&
+                String(item.episode) === String(data.episode) &&
+                String(item.season || '') === String(data.season || ''))
+        );
+        externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
         // Keep the original JavaScript objects and their callback functions in WebView.
         window.__lampaAndroidExternalPlaybackData = externalData;
