@@ -734,38 +734,44 @@ private class LampaAndroidBridge(
             }.getOrNull()
         }.distinctBy { it.component?.packageName }
 
-        // ViMu requires its own file-list MIME type and asusfilelist extras.
-        // This mirrors the supported integration contract in the official Lampa Android app.
-        val vimuIntents = if (playlistUris.size > 1) {
-            listOf(
-                "net.gtvbox.videoplayer",
-                "net.gtvbox.vimuhd",
-                "net.gtvbox.vimu"
-            ).mapNotNull { packageName ->
-                runCatching {
-                    val versionCode = context.packageManager
-                        .getPackageInfo(packageName, 0).longVersionCode
-                    val firstItem = if (versionCode >= 799L) 0 else playlistCurrentIndex
-                    val selectedUrls = if (versionCode >= 799L) {
-                        playlistUris
-                    } else {
-                        playlistUris.drop(firstItem)
+        // Use ViMu's documented integration path for both single streams and
+        // playlists. A generic video/* chooser intent does not set a target package
+        // and omits ViMu-specific start/resume metadata.
+        val vimuIntents = listOf(
+            "net.gtvbox.videoplayer",
+            "net.gtvbox.vimuhd",
+            "net.gtvbox.vimu"
+        ).mapNotNull { packageName ->
+            runCatching {
+                val versionCode = context.packageManager
+                    .getPackageInfo(packageName, 0).longVersionCode
+                val hasPlaylist = playlistUris.size > 1
+                val firstItem = if (versionCode >= 799L) 0 else playlistCurrentIndex
+                val selectedUrls = if (versionCode >= 799L) {
+                    playlistUris
+                } else {
+                    playlistUris.drop(firstItem)
+                }
+                val selectedTitles = if (versionCode >= 799L) {
+                    playlistTitles
+                } else {
+                    playlistTitles.drop(firstItem)
+                }
+                val vimuIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(
+                        uri,
+                        if (hasPlaylist) "application/vnd.gtvbox.filelist" else "video/*"
+                    )
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    putExtra("title", title)
+                    putExtra("forcename", title)
+                    if (timelinePosition > 0L) {
+                        putExtra("position", timelinePosition.toInt())
+                        putExtra("startfrom", timelinePosition.toInt())
+                        putExtra("forceresume", true)
                     }
-                    val selectedTitles = if (versionCode >= 799L) {
-                        playlistTitles
-                    } else {
-                        playlistTitles.drop(firstItem)
-                    }
-                    val vimuIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "application/vnd.gtvbox.filelist")
-                        setPackage(packageName)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        putExtra("title", title)
-                        putExtra("forcename", title)
-                        if (timelinePosition > 0L) {
-                            putExtra("position", timelinePosition.toInt())
-                            putExtra("startfrom", timelinePosition.toInt())
-                        }
+                    if (hasPlaylist) {
                         putStringArrayListExtra(
                             "asusfilelist",
                             ArrayList(selectedUrls.map(Uri::toString))
@@ -775,28 +781,26 @@ private class LampaAndroidBridge(
                             ArrayList(selectedTitles)
                         )
                         if (versionCode >= 799L) putExtra("startindex", playlistCurrentIndex)
-                        payload.optJSONObject("headers")?.let { headerObject ->
-                            val headerPairs = ArrayList<String>()
-                            val keys = headerObject.keys()
-                            while (keys.hasNext()) {
-                                val key = keys.next()
-                                if (!key.equals("content-length", ignoreCase = true)) {
-                                    headerPairs += key
-                                    headerPairs += headerObject.optString(key)
-                                }
-                            }
-                            if (headerPairs.isNotEmpty()) {
-                                putExtra("headers", headerPairs.toTypedArray())
+                    }
+                    payload.optJSONObject("headers")?.let { headerObject ->
+                        val headerPairs = ArrayList<String>()
+                        val keys = headerObject.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            if (!key.equals("content-length", ignoreCase = true)) {
+                                headerPairs += key
+                                headerPairs += headerObject.optString(key)
                             }
                         }
+                        if (headerPairs.isNotEmpty()) {
+                            putExtra("headers", headerPairs.toTypedArray())
+                        }
                     }
-                    vimuIntent.takeIf {
-                        context.packageManager.queryIntentActivities(it, 0).isNotEmpty()
-                    }
-                }.getOrNull()
-            }
-        } else {
-            emptyList()
+                }
+                vimuIntent.takeIf {
+                    context.packageManager.queryIntentActivities(it, 0).isNotEmpty()
+                }
+            }.getOrNull()
         }
         // Preserve the player result by launching the chooser through the Activity Result API.
         // MX and ViMu intents are added explicitly because their progress contracts differ
