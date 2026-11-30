@@ -103,6 +103,80 @@ class ExternalPlaybackProgressTest {
     }
 
     @Test
+    fun vlcResultSavesPlaybackPositionFromExtraFields() {
+        val report = ExternalPlaybackProgress.buildReport(
+            sessionJson = session(),
+            result = ExternalPlaybackResultInput(
+                action = "org.videolan.vlc.player.result",
+                resultCode = -1,
+                returnedUrl = "http://127.0.0.1:19001/episode-1",
+                positionMillis = 510_000L,
+                durationMillis = 3_000_000L,
+                endBy = null
+            )
+        )!!
+
+        assertEquals(17, report.getInt("percent"))
+        assertEquals(510.0, report.getDouble("time"), 0.01)
+        assertFalse(report.getBoolean("ended"))
+    }
+
+    @Test
+    fun vlcResultWithoutDurationUsesItsSupportedCompletionFallback() {
+        val report = ExternalPlaybackProgress.buildReport(
+            sessionJson = session(),
+            result = ExternalPlaybackResultInput(
+                action = "org.videolan.vlc.player.result",
+                resultCode = -1,
+                returnedUrl = "http://127.0.0.1:19001/episode-1",
+                positionMillis = 510_000L,
+                durationMillis = 0L,
+                endBy = null
+            )
+        )!!
+
+        assertEquals(100, report.getInt("percent"))
+        assertTrue(report.getBoolean("ended"))
+    }
+
+    @Test
+    fun mpvCompletionWithoutPositionIsRecognized() {
+        val report = ExternalPlaybackProgress.buildReport(
+            sessionJson = session(),
+            result = ExternalPlaybackResultInput(
+                action = "is.xyz.mpv.MPVActivity.result",
+                resultCode = -1,
+                returnedUrl = "http://127.0.0.1:19001/episode-1",
+                positionMillis = 0L,
+                durationMillis = 0L,
+                endBy = null
+            )
+        )!!
+
+        assertEquals(100, report.getInt("percent"))
+        assertTrue(report.getBoolean("ended"))
+    }
+
+    @Test
+    fun uplayerCompletionFlagMarksEpisodeComplete() {
+        val report = ExternalPlaybackProgress.buildReport(
+            sessionJson = session(),
+            result = ExternalPlaybackResultInput(
+                action = "com.uapplication.uplayer.result",
+                resultCode = -1,
+                returnedUrl = "http://127.0.0.1:19001/episode-1",
+                positionMillis = 1_000L,
+                durationMillis = 1_000L,
+                endBy = null,
+                isEnded = true
+            )
+        )!!
+
+        assertEquals(100, report.getInt("percent"))
+        assertTrue(report.getBoolean("ended"))
+    }
+
+    @Test
     fun cancelledOrUnsupportedPlayerWithoutProgressDoesNotOverwriteTimeline() {
         assertNull(
             ExternalPlaybackProgress.buildReport(
