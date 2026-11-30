@@ -139,6 +139,7 @@ internal object ExternalPlaybackProgress {
 
         return JSONObject()
             .put("index", currentIndex)
+            .put("startIndex", startIndex)
             .put("percent", percent)
             .put("time", positionSeconds)
             .put("duration", durationSeconds)
