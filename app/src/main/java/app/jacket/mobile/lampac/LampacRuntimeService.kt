@@ -229,12 +229,24 @@ class LampacRuntimeService : Service() {
         isStopping.set(false)
         LampacRuntimeState.update(
             LampacRuntimePhase.STARTING,
-            "Запускаем Lampac. Первый запуск может занять до 5 минут: .NET компилирует модули…"
+            "Подготавливаем Debian и PRoot для запуска Lampac…"
         )
-        updateNotification("Запускаем Lampac…")
+        LampacRuntimeState.appendLog("Запуск Lampac: начата подготовка встроенного сервера.")
+        updateNotification("Подготавливаем Lampac…")
         try {
             val host = LampaProotHost(applicationContext)
+            LampacRuntimeState.appendLog("Этап 1/5: проверяем библиотеки Android и контейнер Debian.")
+            LampacRuntimeState.update(
+                LampacRuntimePhase.STARTING,
+                "Проверяем контейнер Debian и нативные библиотеки…"
+            )
             LampacProotBootstrap.prepare(host)
+
+            LampacRuntimeState.appendLog("Этап 2/5: проверяем совместимость модулей и TorrServer.")
+            LampacRuntimeState.update(
+                LampacRuntimePhase.STARTING,
+                "Проверяем и подготавливаем модули Lampac…"
+            )
 
             // Aladin's Accepts-Controls value can make its generated /proxy URL exceed
             // Kestrel's request-line limit. Force compact, server-stored proxy keys
@@ -320,6 +332,11 @@ class LampacRuntimeService : Service() {
 
             // Existing installs keep their original init.conf across APK updates.
             // Apply the safe Android module profile before launching Core.dll.
+            LampacRuntimeState.appendLog("Этап 3/5: применяем Android-профиль и проверяем init.conf.")
+            LampacRuntimeState.update(
+                LampacRuntimePhase.STARTING,
+                "Применяем профиль настроек Lampac…"
+            )
             LampacEmbeddedConfig.ensureAndroidRuntimeConfig(File(host.debianRootfsDir, "opt/lampac"))
             val commands = LampacProotCommands(host)
             val command = buildLampacServerCommand()
@@ -327,6 +344,11 @@ class LampacRuntimeService : Service() {
             // service is cancelled just after PRoot starts, otherwise the newly
             // spawned PTY session would be lost and the child could be orphaned.
             val launchedSession = AtomicReference<ProotLauncher.Session?>()
+            LampacRuntimeState.appendLog("Этап 4/5: запускаем .NET 10 и Core.dll; начинается компиляция модулей.")
+            LampacRuntimeState.update(
+                LampacRuntimePhase.STARTING,
+                "Запускаем .NET 10 и компилируем модули Lampac…"
+            )
             val session = try {
                 withContext(Dispatchers.IO) {
                     commands.start(listOf("login", LAMPAC_DEBIAN_ALIAS, "--user", "root", "--", command))
@@ -347,7 +369,17 @@ class LampacRuntimeService : Service() {
             }
             serverSession = session
             monitorServer(session)
+            LampacRuntimeState.appendLog("Этап 5/5: процесс Core.dll запущен; ожидаем HTTP-ответ на 127.0.0.1:9118.")
+            LampacRuntimeState.update(
+                LampacRuntimePhase.STARTING,
+                "Ожидаем готовности HTTP-сервера Lampac…"
+            )
             waitForServerReady(session)
+            LampacRuntimeState.appendLog("HTTP-сервер отвечает. Проверяем регистрацию модулей и клиентский bootstrap.")
+            LampacRuntimeState.update(
+                LampacRuntimePhase.STARTING,
+                "Проверяем регистрацию источников и модулей…"
+            )
             verifyProviderRegistration()
 
             // ModuleRepository.UpdateModules runs inside Core.dll startup and may
@@ -461,6 +493,7 @@ class LampacRuntimeService : Service() {
 
     private suspend fun waitForServerReady(session: ProotLauncher.Session) {
         val startedAtMs = android.os.SystemClock.elapsedRealtime()
+        var lastStatusUpdateMs = startedAtMs
         while (true) {
             if (isStopping.get()) throw CancellationException("Lampac остановлен пользователем")
             session.exitCode?.let { exitCode ->
@@ -473,6 +506,13 @@ class LampacRuntimeService : Service() {
                     "Lampac не ответил за 5 минут. При первом запуске .NET компилирует модули; " +
                         "проверьте журнал и свободную память."
                 )
+            }
+            if (nowMs - lastStatusUpdateMs >= STARTUP_STATUS_INTERVAL_MS) {
+                val elapsedSeconds = ((nowMs - startedAtMs) / 1_000L).coerceAtLeast(1L)
+                val status = "Lampac запускается… прошло ${elapsedSeconds} с. .NET может компилировать модули."
+                LampacRuntimeState.update(LampacRuntimePhase.STARTING, status)
+                updateNotification(status)
+                lastStatusUpdateMs = nowMs
             }
             delay(LampacStartupPolicy.PROBE_INTERVAL_MS)
         }
@@ -704,6 +744,7 @@ class LampacRuntimeService : Service() {
         private const val CHANNEL_ID = "lampa-lampac-runtime"
         private const val NOTIFICATION_ID = 4412
         private const val NOTIFICATION_UPDATE_INTERVAL_MS = 1_000L
+        private const val STARTUP_STATUS_INTERVAL_MS = 5_000L
 
         const val ACTION_INSTALL_AND_START = "app.jacket.mobile.lampac.INSTALL_AND_START"
         const val ACTION_START = "app.jacket.mobile.lampac.START"
