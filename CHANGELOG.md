@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.60 — ViMu episode queue, live Lampac startup and TV settings navigation
+
+- Read the active episode queue from Lampa PlayerPlaylist before opening external players; preserve episode callbacks and the selected episode index.
+- Route ViMu through its playlist-aware file-list intent and exclude its generic video resolver entry when a configured ViMu playlist intent is available.
+- Show each Lampac startup stage in the native settings, update the waiting status while .NET compiles modules, and display live PRoot/.NET output in a scrollable log panel.
+- Add an indeterminate progress indicator while installation or server startup has no percentage to report.
+- Replace the professional settings category text links with visible TV-focusable buttons and move D-pad focus to the category row after configuration loads.
+
 ## 3.0.59 — External-player playback progress and watched episodes
 
 - Launch external video apps through Android Activity Results so Lampa can receive the playback position when a supported player closes.
