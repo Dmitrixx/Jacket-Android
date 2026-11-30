@@ -197,10 +197,18 @@ fun LampacProfessionalSettingsDialog(
         "Все", "Провайдеры", "Прокси", "Торренты",
         "Видео", "Безопасность", "Производительность", "Система"
     )
-    val matchingKeys = root?.keys()?.asSequence()?.toList()?.sorted().orEmpty().filter { key ->
+    val allConfigKeys = root?.keys()?.asSequence()?.toList()?.sorted().orEmpty()
+    fun matchesSearch(key: String): Boolean =
+        search.isBlank() || lampacConfigContains(root?.opt(key), search) ||
+            key.contains(search, ignoreCase = true)
+    val matchingKeys = allConfigKeys.filter { key ->
         (selectedCategory == "Все" || lampacConfigCategory(key) == selectedCategory) &&
-            (search.isBlank() || lampacConfigContains(root?.opt(key), search) ||
-                key.contains(search, ignoreCase = true))
+            matchesSearch(key)
+    }
+    val categoryCounts = categories.associateWith { category ->
+        allConfigKeys.count { key ->
+            (category == "Все" || lampacConfigCategory(key) == category) && matchesSearch(key)
+        }
     }
 
     Dialog(
@@ -331,113 +339,144 @@ fun LampacProfessionalSettingsDialog(
     
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .focusGroup()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            categories.forEachIndexed { index, category ->
-                                val focusModifier = if (index == 0) {
-                                    Modifier.focusRequester(categoryFocusRequester)
-                                } else Modifier
-                                OutlinedButton(
-                                    modifier = focusModifier.onFocusChanged { state ->
-                                        // On TV the user normally navigates by moving focus.
-                                        // Select the category on focus, not only after OK.
-                                        // Keep one stable button type so recomposition does
-                                        // not destroy the focused D-pad target.
-                                        if (state.isFocused && selectedCategory != category) {
-                                            selectedCategory = category
+                            Column(
+                                modifier = Modifier
+                                    .width(188.dp)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .focusGroup(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                categories.forEachIndexed { index, category ->
+                                    val focusModifier = if (index == 0) {
+                                        Modifier.focusRequester(categoryFocusRequester)
+                                    } else Modifier
+                                    OutlinedButton(
+                                        modifier = focusModifier
+                                            .fillMaxWidth()
+                                            .onFocusChanged { state ->
+                                                if (state.isFocused && selectedCategory != category) {
+                                                    selectedCategory = category
+                                                }
+                                            },
+                                        enabled = !saving,
+                                        onClick = { selectedCategory = category }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                                        ) {
+                                            Text(
+                                                if (selectedCategory == category) "● $category" else category,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                            Text(
+                                                "${categoryCounts[category] ?: 0} разделов",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                    },
-                                    enabled = !saving,
-                                    onClick = { selectedCategory = category }
-                                ) {
-                                    Text(
-                                        if (selectedCategory == category) "● $category" else category,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                                    }
                                 }
                             }
-                        }
-                        Text(
-                            "Раздел «$selectedCategory» • параметров: ${matchingKeys.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-    
-                        if (selectedCategory == "Прокси" && root != null) {
-                            Button(
-                                enabled = !saving,
-                                onClick = { proxyProfilesVisible = true }
-                            ) {
-                                Text("Управление профилями прокси")
-                            }
-                        }
-    
-                        if (selectedCategory == "Видео" && root != null) {
-                            Button(
-                                enabled = !saving,
-                                onClick = { gstreamerSettingsVisible = true }
-                            ) {
-                                Text("Настройки видеоплеера и GStreamer")
-                            }
-                            Text(
-                                "Профили меняют обработку HLS/fMP4. Перекодирование требует ресурсов; для большинства файлов оставляйте режим Copy.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-    
-                        if (root == null) {
-                            Text("Конфигурация повреждена или содержит некорректный JSON.",
-                                color = MaterialTheme.colorScheme.error)
-                        } else if (matchingKeys.isEmpty()) {
-                            Text("По этому фильтру параметры не найдены.")
-                        } else {
+
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState()),
+                                    .fillMaxHeight(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                matchingKeys.forEach { key ->
-                                    val value = root.opt(key)
-                                    when (value) {
-                                        is JSONObject -> JsonObjectSetting(
-                                            title = key,
-                                            value = value,
-                                            path = listOf(key),
-                                            depth = 0,
-                                            initiallyExpanded = search.isNotBlank() || selectedCategory != "Все",
-                                            onChange = { path, newValue ->
-                                                editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                Text(
+                                    "Параметры: $selectedCategory",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Найдено разделов: ${matchingKeys.size}. Переключай разделы слева пультом; текстовые значения открываются отдельным окном по кнопке «Изменить».",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                if (selectedCategory == "Прокси" && root != null) {
+                                    Button(
+                                        enabled = !saving,
+                                        onClick = { proxyProfilesVisible = true }
+                                    ) {
+                                        Text("Управление профилями прокси")
+                                    }
+                                }
+
+                                if (selectedCategory == "Видео" && root != null) {
+                                    Button(
+                                        enabled = !saving,
+                                        onClick = { gstreamerSettingsVisible = true }
+                                    ) {
+                                        Text("Настройки видеоплеера и GStreamer")
+                                    }
+                                    Text(
+                                        "Профили меняют обработку HLS/fMP4. Перекодирование требует ресурсов; для большинства файлов оставляйте режим Copy.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                if (root == null) {
+                                    Text(
+                                        "Конфигурация повреждена или содержит некорректный JSON.",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else if (matchingKeys.isEmpty()) {
+                                    Text("По этому фильтру параметры не найдены.")
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        matchingKeys.forEach { key ->
+                                            val value = root.opt(key)
+                                            when (value) {
+                                                is JSONObject -> JsonObjectSetting(
+                                                    title = key,
+                                                    value = value,
+                                                    path = listOf(key),
+                                                    depth = 0,
+                                                    initiallyExpanded = search.isNotBlank() || selectedCategory != "Все",
+                                                    onChange = { path, newValue ->
+                                                        editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                                    }
+                                                )
+                                                is JSONArray -> JsonArraySetting(
+                                                    title = key,
+                                                    value = value,
+                                                    path = listOf(key),
+                                                    onChange = { path, newValue ->
+                                                        editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                                    }
+                                                )
+                                                else -> JsonScalarSetting(
+                                                    title = key,
+                                                    value = value,
+                                                    path = listOf(key),
+                                                    depth = 0,
+                                                    onChange = { path, newValue ->
+                                                        editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
+                                                    }
+                                                )
                                             }
-                                        )
-                                        is JSONArray -> JsonArraySetting(
-                                            title = key,
-                                            value = value,
-                                            path = listOf(key),
-                                            onChange = { path, newValue ->
-                                                editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
-                                            }
-                                        )
-                                        else -> JsonScalarSetting(
-                                            title = key,
-                                            value = value,
-                                            path = listOf(key),
-                                            depth = 0,
-                                            onChange = { path, newValue ->
-                                                editedConfig = updateLampacJsonValue(editedConfig, path, newValue)
-                                            }
-                                        )
+                                        }
                                     }
                                 }
                             }
                         }
-    
+
                         if (restartRequired) {
                             Text(
                                 "В изменённых параметрах есть настройки запуска. Для полного применения потребуется перезапуск Lampac.",
