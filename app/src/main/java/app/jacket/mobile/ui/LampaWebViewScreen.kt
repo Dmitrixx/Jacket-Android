@@ -99,7 +99,8 @@ fun LampaWebViewScreen(
                     action = resultIntent?.action,
                     resultCode = result.resultCode,
                     returnedUrl = resultIntent?.data?.toString()
-                        ?: resultIntent?.getStringExtra("extra_uri"),
+                        ?: resultIntent?.getStringExtra("extra_uri")
+                        ?: resultIntent?.getStringExtra("url"),
                     positionMillis = resultIntent?.longExtraCompat(
                         if (resultIntent?.action == "org.videolan.vlc.player.result") "extra_position"
                         else "position"
@@ -621,6 +622,7 @@ private class LampaAndroidBridge(
         val playlistUris = ArrayList<Uri>()
         val playlistTitles = ArrayList<String>()
         val playlistTimelines = ArrayList<JSONObject?>()
+        val playlistSourceIndices = ArrayList<Int>()
         payload.optJSONArray("playlist")?.let { playlist ->
             for (index in 0 until playlist.length()) {
                 val item = playlist.optJSONObject(index) ?: continue
@@ -630,13 +632,29 @@ private class LampaAndroidBridge(
                     }
                     ?: continue
                 playlistUris += itemUri
+                playlistSourceIndices += index
                 playlistTitles += item.optString("title").takeIf { it.isNotBlank() }
                     ?: "Видео " + playlistUris.size
                 playlistTimelines += item.optJSONObject("timeline")?.let { JSONObject(it.toString()) }
             }
         }
-        val playlistCurrentIndex = playlistUris.indexOfFirst { it == uri }
-            .takeIf { it >= 0 } ?: 0
+        // Lampa identifies the selected file before URL routing. Use that source
+        // index first; comparing routed Uri values alone can fail when a stream is
+        // rewritten from preload to play or moved behind the local media relay.
+        val sourceCurrentIndex = payload.optInt("currentIndex", -1)
+        val indexedCurrentItem = playlistSourceIndices.indexOf(sourceCurrentIndex)
+        val urlCurrentIndex = playlistUris.indexOfFirst { it == uri }
+        val playlistCurrentIndex = when {
+            indexedCurrentItem >= 0 -> indexedCurrentItem
+            urlCurrentIndex >= 0 -> urlCurrentIndex
+            else -> 0
+        }
+        if (playlistUris.size > 1) {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: очередь серий — ${playlistUris.size}, " +
+                    "стартовая серия ${playlistCurrentIndex + 1}."
+            )
+        }
         val sessionItems = JSONArray()
         if (playlistUris.isNotEmpty()) {
             playlistUris.forEachIndexed { index, itemUri ->
@@ -787,7 +805,6 @@ private class LampaAndroidBridge(
                     if (timelinePosition > 0L) {
                         putExtra("position", timelinePosition.toInt())
                         putExtra("startfrom", timelinePosition.toInt())
-                        putExtra("forceresume", true)
                     }
                     if (hasPlaylist) {
                         putStringArrayListExtra(
@@ -799,6 +816,13 @@ private class LampaAndroidBridge(
                             ArrayList(selectedTitles)
                         )
                         if (versionCode >= 799L) putExtra("startindex", playlistCurrentIndex)
+                        putExtra("return_result", true)
+                    } else {
+                        // ViMu displays this name in its infobar; this is also
+                        // the official single-item API path (playlist-less video).
+                        putExtra("forcename", title)
+                        putExtra("return_result", true)
+                        if (timelinePosition > 0L) putExtra("forceresume", true)
                     }
                     payload.optJSONObject("headers")?.let { headerObject ->
                         val headerPairs = ArrayList<String>()
