@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -105,6 +106,7 @@ fun LampacProfessionalSettingsDialog(
     var diagnosticsError by remember { mutableStateOf<String?>(null) }
     var proxyProfilesVisible by remember { mutableStateOf(false) }
     var gstreamerSettingsVisible by remember { mutableStateOf(false) }
+    var searchEditorVisible by remember { mutableStateOf(false) }
 
     fun loadConfig() {
         scope.launch {
@@ -320,13 +322,39 @@ fun LampacProfessionalSettingsDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedTextField(
-                                value = search,
-                                onValueChange = { search = it },
+                            Surface(
                                 modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                label = { Text("Поиск параметра или источника") }
-                            )
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        Text("Фильтр параметров", fontWeight = FontWeight.Medium)
+                                        Text(
+                                            search.ifBlank { "Не задан" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    TextButton(
+                                        enabled = !saving,
+                                        onClick = { searchEditorVisible = true }
+                                    ) { Text(if (search.isBlank()) "Поиск" else "Изменить") }
+                                    if (search.isNotBlank()) {
+                                        TextButton(
+                                            enabled = !saving,
+                                            onClick = { search = "" }
+                                        ) { Text("Сброс") }
+                                    }
+                                }
+                            }
                             TextButton(
                                 onClick = {
                                     selectedCategory = "Все"
@@ -345,7 +373,7 @@ fun LampacProfessionalSettingsDialog(
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .width(188.dp)
+                                    .width(if (LocalConfiguration.current.screenWidthDp < 600) 120.dp else 188.dp)
                                     .fillMaxHeight()
                                     .verticalScroll(rememberScrollState())
                                     .focusGroup(),
@@ -771,6 +799,32 @@ fun LampacProfessionalSettingsDialog(
                 if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+
+    if (searchEditorVisible) {
+        var searchDraft by remember(search, searchEditorVisible) { mutableStateOf(search) }
+        AlertDialog(
+            onDismissRequest = { searchEditorVisible = false },
+            title = { Text("Поиск параметра Lampac") },
+            text = {
+                OutlinedTextField(
+                    value = searchDraft,
+                    onValueChange = { searchDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Название, ключ или значение") }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    search = searchDraft.trim()
+                    searchEditorVisible = false
+                }) { Text("Применить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { searchEditorVisible = false }) { Text("Отмена") }
+            }
+        )
     }
 
     if (proxyProfilesVisible) {
