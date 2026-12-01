@@ -1189,6 +1189,18 @@ private class LampaAndroidBridge(
         }
 
         val playlistDeferred = payload.optBoolean("playlistDeferred", false)
+        if (playlistDeferred) {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: источник передал отложенные URL серий; запускаем текущую серию отдельно."
+            )
+            mainHandler.post {
+                Toast.makeText(
+                    context,
+                    "Источник не передал очередь серий. Запускается текущая серия.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
 
         val availablePackages = (
             handlers.map { it.activityInfo.packageName } +
@@ -1250,6 +1262,7 @@ private class LampaAndroidBridge(
                 ?: firstQueueIntent
         }
         if (selectedIntent == null) return false
+        val isSystemChooser = selectedIntent.action == Intent.ACTION_CHOOSER
         val selectedPackage = selectedIntent.component?.packageName
             ?: selectedIntent.getPackage()
             ?: fallbackPackage
@@ -1265,8 +1278,12 @@ private class LampaAndroidBridge(
             )
         }
         LampacRuntimeState.appendLog(
-            "Внешний плеер: запускаю " + (selectedPackage ?: "совместимое приложение") +
-                " без меню выбора."
+            if (isSystemChooser) {
+                "Внешний плеер: открываю системный выбор приложения video/*."
+            } else {
+                "Внешний плеер: запускаю " + (selectedPackage ?: "совместимое приложение") +
+                    " без меню выбора."
+            }
         )
         mainHandler.post {
             try {
