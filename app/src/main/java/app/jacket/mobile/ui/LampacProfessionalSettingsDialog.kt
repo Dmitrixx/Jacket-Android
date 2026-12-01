@@ -417,7 +417,7 @@ fun LampacProfessionalSettingsDialog(
                                                 softWrap = false
                                             )
                                             Text(
-                                                "${categoryCounts[category] ?: 0} настроек",
+                                                "${categoryCounts[category] ?: 0} разделов",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
