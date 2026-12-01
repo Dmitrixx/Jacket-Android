@@ -29,6 +29,14 @@ internal object LampacGStreamerPluginCompatibilityPatches {
         "                    if (!items.length || items.length == 1) {"
     private const val PATCHED_MODAL_CONDITION =
         "                    if (json.hls) {"
+    private const val ERROR_HELPER_ANCHOR = "    function resolveMediaUrl(data) {"
+    private const val ERROR_HELPER_MARKER = "// Lampa Android: include the server reason in transcode errors."
+    private const val ORIGINAL_BAD_RESPONSE_TOAST =
+        "                        Lampa.Noty.show('Не удалось запустить транскодинг');"
+    private const val PATCHED_BAD_RESPONSE_TOAST = "                        showTranscodeError(json);"
+    private const val ORIGINAL_REQUEST_ERROR_TOAST =
+        "                    Lampa.Noty.show('Не удалось запустить транскодинг');"
+    private const val PATCHED_REQUEST_ERROR_TOAST = "                    showTranscodeError(error);"
 
     data class Report(
         val filesFound: Int,
@@ -97,6 +105,39 @@ internal object LampacGStreamerPluginCompatibilityPatches {
             ORIGINAL_MODAL_CONDITION,
             PATCHED_MODAL_CONDITION,
             "pre-play audio modal"
+        )
+
+        if (!patched.contains(ERROR_HELPER_MARKER)) {
+            require(patched.countOccurrences(ERROR_HELPER_ANCHOR) == 1) {
+                "Не найден блок resolveMediaUrl в GStreamer/plugins/gst.js"
+            }
+            val helper = """
+                $ERROR_HELPER_MARKER
+                function showTranscodeError(error) {
+                    var detail = typeof error === 'string'
+                        ? error
+                        : error && (error.responseText || error.message || error.statusText || error.error);
+                    if (detail && typeof detail === 'string')
+                        detail = detail.replace(/\\s+/g, ' ').slice(0, 220);
+                    console.error('[Lampac GStreamer] транскодирование не запущено', error);
+                    Lampa.Noty.show('Не удалось запустить транскодинг' + (detail ? ': ' + detail : ''));
+                }
+
+            """.trimIndent() + ERROR_HELPER_ANCHOR
+            patched = patched.replace(ERROR_HELPER_ANCHOR, helper)
+        }
+
+        patched = replaceOrKeep(
+            patched,
+            ORIGINAL_BAD_RESPONSE_TOAST,
+            PATCHED_BAD_RESPONSE_TOAST,
+            "transcode response error detail"
+        )
+        patched = replaceOrKeep(
+            patched,
+            ORIGINAL_REQUEST_ERROR_TOAST,
+            PATCHED_REQUEST_ERROR_TOAST,
+            "transcode HTTP error detail"
         )
 
         return patched
