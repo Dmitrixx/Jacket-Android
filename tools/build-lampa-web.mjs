@@ -51,6 +51,18 @@ const embeddedAndroidShellCompatibility = {
     const sourceId = id.split("?")[0].replace(/\\/g, "/");
 
     if (sourceId === gstAudioSourcePath) {
+      const originalIsGst = `function isGst(data){
+    return Boolean(data && data.torrent_hash && String(data.url || '').indexOf('/gst/') >= 0)
+}`;
+      const patchedIsGst = `function isGst(data){
+    return Boolean(data && (data.torrent_hash || data.lampac_gst_probe_url) &&
+        String(data.url || '').indexOf('/gst/') >= 0)
+}`;
+      if (code.split(originalIsGst).length !== 2) {
+        throw new Error("The upstream Lampa GstAudio predicate changed; review Lampac probe metadata handling");
+      }
+      code = code.replace(originalIsGst, patchedIsGst);
+
       const originalAudioIndex = "        audio: index,";
       const patchedAudioIndex = "        audio: typeof tr.index === 'number' ? tr.index : index,";
       if (code.split(originalAudioIndex).length !== 2) {
