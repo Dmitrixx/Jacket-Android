@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.83
+- Make the player type selected in Lampa settings authoritative for Android video, IPTV and torrent playback, preventing stale per-source player overrides from silently forcing the WebView player.
+- When Android package discovery returns no visible video handlers, pass the video intent to the system chooser instead of silently falling back to Lampa.
+- Route Lampac GStreamer HLS manifests, initialization files, media segments and subtitles through the external-player HTTP proxy so HEAD and byte-range handling also work for transcoded streams.
+
 ## 3.0.82
 - Honor Lampa's selected Android player when no installed application supports episode queues; open Android's system video-app chooser instead of silently switching to the WebView player.
 - Preserve full episode queues for queue-capable external players and clearly warn when a generic video app receives only the current episode.
