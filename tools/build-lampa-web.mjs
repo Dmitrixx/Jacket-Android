@@ -142,18 +142,23 @@ const embeddedAndroidShellCompatibility = {
       const upstreamAndroidLaunch = `            Android.openPlayer(data.url, data)
 
             listener.send('external',data)`;
-      const externalAndroidLaunch = `            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
+      const externalAndroidLaunch = `            const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
+            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
                 typeof window.Lampa.PlayerPlaylist.get === 'function'
                 ? window.Lampa.PlayerPlaylist.get()
                 : [];
-            const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
+            // Upstream Android playback has already converted data.url and data.playlist
+            // with Torserver.toPlayUrl(). PlayerPlaylist, however, still contains the
+            // provider's original URLs. Match against the current episode BEFORE
+            // converting the selected source queue, and keep its original index.
+            const currentUrl = data.url;
             const matchesCurrentEpisode = item => {
                 if (!item) return false;
                 if (item.id != null && data.id != null &&
                     String(item.id) === String(data.id)) return true;
                 if (item.path && data.path && item.path === data.path) return true;
                 if (typeof item.url === 'string' &&
-                    (item.url === data.url || Torserver.toPlayUrl(item.url) === data.url)) return true;
+                    (item.url === currentUrl || Torserver.toPlayUrl(item.url) === currentUrl)) return true;
                 return item.episode != null && data.episode != null &&
                     String(item.episode) === String(data.episode) &&
                     String(item.season || '') === String(data.season || '');
@@ -166,33 +171,40 @@ const embeddedAndroidShellCompatibility = {
                 ? dataPlaylist
                 : playerHasCurrent
                     ? playerPlaylist
-                    : dataPlaylist;
+                    : dataPlaylist.length
+                        ? dataPlaylist
+                        : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
+            const sourceUsesResolvedUrls = sourcePlaylist === dataPlaylist;
+            const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
+            const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
+                if (!item || typeof item.url !== 'string') return null;
+                const url = sourceUsesResolvedUrls ? item.url : Torserver.toPlayUrl(item.url);
+                if (typeof url !== 'string' || !url) return null;
+                return { item, sourceIndex, url };
+            }).filter(Boolean);
+
             const externalData = Object.assign({}, data);
-            externalData.url = Torserver.toPlayUrl(data.url);
-            externalData.playlist = sourcePlaylist
-                .filter(item => item && typeof item.url === 'string')
-                .map(item => Object.assign({}, item, {
-                    url: Torserver.toPlayUrl(item.url)
-                }));
-            if (!externalData.playlist.some(matchesCurrentEpisode)) {
-                if (externalData.playlist.length) {
-                    externalData.playlist.push(Object.assign({}, data, {
-                        url: externalData.url
-                    }));
-                } else {
-                    externalData.playlist = [Object.assign({}, data, {
-                        url: externalData.url
-                    })];
-                }
+            externalData.url = currentUrl;
+            externalData.playlist = preparedPlaylist.map(entry =>
+                Object.assign({}, entry.item, { url: entry.url })
+            );
+            let selectedIndex = preparedPlaylist.findIndex(
+                entry => entry.sourceIndex === sourceCurrentIndex
+            );
+            if (selectedIndex < 0) {
+                selectedIndex = externalData.playlist.findIndex(item => item.url === externalData.url);
             }
-            const selectedIndex = externalData.playlist.findIndex(matchesCurrentEpisode);
-            externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
-            const selectedItem = externalData.playlist[externalData.currentIndex];
+            if (selectedIndex < 0) {
+                externalData.playlist.push(Object.assign({}, data, { url: externalData.url }));
+                selectedIndex = externalData.playlist.length - 1;
+            }
+            externalData.currentIndex = selectedIndex;
+            const selectedItem = externalData.playlist[selectedIndex];
             if ((!externalData.timeline ||
                 !(Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0)) &&
                 selectedItem && selectedItem.timeline) {
                 externalData.timeline = Object.assign({}, selectedItem.timeline);
-            }
+            }`
 
             // Keep original JS objects/callbacks in WebView; Android receives only serializable metadata.
             window.__lampaAndroidExternalPlaybackData = externalData;
@@ -215,7 +227,8 @@ const embeddedAndroidShellCompatibility = {
       code = code.replace(upstreamAndroidLaunch, externalAndroidLaunch);
       androidExternalHandoffPatched =
         code.includes("AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))") &&
-        code.includes("externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0");
+        code.includes("entry.sourceIndex === sourceCurrentIndex") &&
+        code.includes("externalData.currentIndex = selectedIndex");
 
       // Keep the normal Lampa HTML5 player as fallback for non-torrent playback.
       const upstreamFallback = "    }\n    else launchInner()\n\n    if(data.launch_player) delete data.launch_player";
@@ -225,39 +238,65 @@ const embeddedAndroidShellCompatibility = {
         typeof AndroidJS !== 'undefined' &&
         typeof AndroidJS.openExternalPlayer === 'function'
     ) {
-        // The current episode is passed to Player.play(), but Lampa stores the
-        // season/series queue in PlayerPlaylist. Merge that queue into the native
-        // handoff so ViMu and other playlist-aware players can switch episodes.
+        // The Web player stores episode queues in PlayerPlaylist, while some
+        // providers also pass data.playlist. Prefer only a queue that actually
+        // contains the episode being opened; PlayerPlaylist can otherwise be a
+        // leftover queue from the previously viewed title.
         const externalData = Object.assign({}, data);
+        const normalizedCurrentUrl = Torserver.toPlayUrl(data.url);
+        const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
         const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
             typeof window.Lampa.PlayerPlaylist.get === 'function'
             ? window.Lampa.PlayerPlaylist.get()
             : [];
-        const sourcePlaylist = Array.isArray(playerPlaylist) && playerPlaylist.length > 1
-            ? playerPlaylist
-            : (Array.isArray(externalData.playlist) ? externalData.playlist : []);
-        externalData.playlist = sourcePlaylist
-            .filter(item => item && typeof item.url === 'string')
-            .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
-
-        externalData.url = Torserver.toPlayUrl(externalData.url);
-        if (externalData.playlist.length &&
-            !externalData.playlist.some(item => item.url === externalData.url)) {
-            externalData.playlist.push(Object.assign({}, data, { url: externalData.url }));
-        }
-        const selectedIndex = externalData.playlist.findIndex(item =>
-            item.url === externalData.url ||
-            (item.id != null && data.id != null && String(item.id) === String(data.id)) ||
-            (item.path && data.path && item.path === data.path) ||
-            (item.episode != null && data.episode != null &&
+        const matchesCurrentEpisode = item => {
+            if (!item) return false;
+            if (item.id != null && data.id != null &&
+                String(item.id) === String(data.id)) return true;
+            if (item.path && data.path && item.path === data.path) return true;
+            if (typeof item.url === 'string' &&
+                (item.url === data.url || Torserver.toPlayUrl(item.url) === normalizedCurrentUrl)) return true;
+            return item.episode != null && data.episode != null &&
                 String(item.episode) === String(data.episode) &&
-                String(item.season || '') === String(data.season || ''))
+                String(item.season || '') === String(data.season || '');
+        };
+        const dataHasCurrent = dataPlaylist.length > 1 &&
+            dataPlaylist.some(matchesCurrentEpisode);
+        const playerHasCurrent = Array.isArray(playerPlaylist) &&
+            playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
+        const sourcePlaylist = dataHasCurrent
+            ? dataPlaylist
+            : playerHasCurrent
+                ? playerPlaylist
+                : dataPlaylist.length
+                    ? dataPlaylist
+                    : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
+        const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
+        const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
+            if (!item || typeof item.url !== 'string') return null;
+            const url = Torserver.toPlayUrl(item.url);
+            if (typeof url !== 'string' || !url) return null;
+            return { item, sourceIndex, url };
+        }).filter(Boolean);
+
+        externalData.url = normalizedCurrentUrl;
+        externalData.playlist = preparedPlaylist.map(entry =>
+            Object.assign({}, entry.item, { url: entry.url })
         );
-        externalData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
+        let selectedIndex = preparedPlaylist.findIndex(
+            entry => entry.sourceIndex === sourceCurrentIndex
+        );
+        if (selectedIndex < 0) {
+            selectedIndex = externalData.playlist.findIndex(item => item.url === normalizedCurrentUrl);
+        }
+        if (selectedIndex < 0) {
+            externalData.playlist.push(Object.assign({}, data, { url: normalizedCurrentUrl }));
+            selectedIndex = externalData.playlist.length - 1;
+        }
+        externalData.currentIndex = selectedIndex;
 
         // Some providers keep resume metadata on PlayerPlaylist items only.
-        // Attach the selected episode's timeline before serializing to Android.
-        const selectedExternalItem = externalData.playlist[externalData.currentIndex];
+        const selectedExternalItem = externalData.playlist[selectedIndex];
         const hasTopLevelResume = externalData.timeline &&
             (Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0);
         if (!hasTopLevelResume && selectedExternalItem && selectedExternalItem.timeline) {
@@ -276,7 +315,7 @@ const embeddedAndroidShellCompatibility = {
     }
     else launchInner()
 
-    if(data.launch_player) delete data.launch_player`;
+    if(data.launch_player) delete data.launch_player`
       const occurrences = code.split(upstreamFallback).length - 1;
       if (occurrences !== 1) {
         throw new Error(
