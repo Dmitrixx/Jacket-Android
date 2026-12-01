@@ -49,6 +49,7 @@ class LampacGStreamerConfigTest {
         val saved = JSONObject(LampacGStreamerConfig.update(initial, settings))
         val gst = saved.getJSONObject("gst")
         assertTrue(gst.getBoolean("transcodeH265"))
+        assertTrue(gst.getBoolean("transcodeAVI"))
         assertTrue(gst.getBoolean("transcodeAV1"))
         assertTrue(gst.getBoolean("hdr_to_sdr"))
         assertEquals(8_000, gst.getInt("video_bitrate"))
