@@ -546,8 +546,23 @@ private class LampaAndroidBridge(
     private val onPlayerOpenChanged: (Boolean) -> Unit,
     private val onLaunchExternalPlayer: (Intent, String) -> Unit,
     webView: WebView
-) : LampaNativeHttpBridge(webView) {
+) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val nativeHttpBridge = LampaNativeHttpBridge(webView)
+
+    // Keep the methods directly on AndroidJS: WebView discovers @JavascriptInterface
+    // methods on this concrete bridge object through reflection.
+    @JavascriptInterface
+    fun httpReq(requestJson: String, returnId: Int) {
+        nativeHttpBridge.httpReq(requestJson, returnId)
+    }
+
+    @JavascriptInterface
+    fun getResp(requestId: String): String = nativeHttpBridge.getResp(requestId)
+
+    @JavascriptInterface
+    fun supportsHttpBodyEncoding(encoding: String): Boolean =
+        nativeHttpBridge.supportsHttpBodyEncoding(encoding)
 
     @JavascriptInterface
     fun appVersion(): String = "Lampa-${BuildConfig.VERSION_NAME}-${BuildConfig.VERSION_CODE}"
