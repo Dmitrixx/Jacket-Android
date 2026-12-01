@@ -61,6 +61,16 @@ class LampaUpdateManager(context: Context) {
         "User-Agent" to "Lampa-Android-Updater"
     )
 
+    /**
+     * Resolve the latest stable Lampac release for a fresh installation.
+     * The same trusted GitHub release metadata and SHA-256 validation used by
+     * the update center is applied; no hard-coded or user-supplied URL is trusted.
+     */
+    suspend fun latestStableLampacRelease(): LampacReleaseUpdateInfo = withContext(Dispatchers.IO) {
+        findLatestLampacRelease(localVersion = null)
+            ?: throw IOException("GitHub не вернул проверяемый стабильный релиз Lampac.")
+    }
+
     suspend fun checkUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
         val localLampaBuild = readLocalLampaBuild()
         val localLampacVersion = LampacRuntimeInstaller(appContext).installedVersion()
@@ -182,7 +192,8 @@ class LampaUpdateManager(context: Context) {
         if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
 
         val version = normalizeVersion(json.optString("tag_name"))
-        if (!isSemanticVersion(version) || localVersion == null ||
+        if (!isSemanticVersion(version)) return null
+        if (localVersion != null &&
             compareVersions(version, normalizeVersion(localVersion)) <= 0
         ) return null
 
