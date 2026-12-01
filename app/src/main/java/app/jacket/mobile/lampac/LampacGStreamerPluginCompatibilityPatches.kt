@@ -118,12 +118,12 @@ internal object LampacGStreamerPluginCompatibilityPatches {
                         ? error
                         : error && (error.responseText || error.message || error.statusText || error.error);
                     if (detail && typeof detail === 'string')
-                        detail = detail.replace(/\\s+/g, ' ').slice(0, 220);
+                        detail = detail.replace(/\s+/g, ' ').slice(0, 220);
                     console.error('[Lampac GStreamer] транскодирование не запущено', error);
                     Lampa.Noty.show('Не удалось запустить транскодинг' + (detail ? ': ' + detail : ''));
                 }
 
-            """.trimIndent() + ERROR_HELPER_ANCHOR
+            """.trimIndent() + "\n" + ERROR_HELPER_ANCHOR
             patched = patched.replace(ERROR_HELPER_ANCHOR, helper)
         }
 
