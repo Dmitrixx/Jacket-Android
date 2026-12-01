@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.80
+- Enable AVI-to-H.264 transcoding by default for embedded Lampac while preserving an explicit user opt-out.
+- Restore in-player audio-track selection for Lampac GStreamer streams and retain episode/torrent metadata through playlist playback.
+- Show the server's GStreamer error detail when transcoding cannot start.
+- Fix Android native HTTP handling so Lampa's `post_data: false` GET requests are not sent as POST.
+
 ## 3.0.79
 - Fix the second Lampa startup cycle: Socket previously called Utils.uid() at module load, before Utils had finished initialization; generate the socket UID lazily on first use.
 - Add a pre-app.js JavaScript exception handler that records full stack traces in the native diagnostic journal; reject eager Socket UID initialization during web builds.
