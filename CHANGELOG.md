@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.0.77
+- Correct the Compose AndroidView factory to attach delayed Lampa loading to the actual WebView instance.
+
 ## 3.0.76
 - Start the embedded Lampa WebView only after it has a measured, non-zero viewport; add viewport fallbacks to Lampa bootstrap.
 - Gate Lampac bootstrap requests on native server state to avoid connection-refused retry storms while Lampac is stopped.

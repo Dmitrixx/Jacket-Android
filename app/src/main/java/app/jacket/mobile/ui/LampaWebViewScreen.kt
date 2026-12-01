@@ -335,32 +335,33 @@ fun LampaWebViewScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
-            factory = { view ->
-                view.addOnLayoutChangeListener { changedView, left, top, right, bottom, _, _, _, _ ->
-                    val measuredWidth = right - left
-                    val measuredHeight = bottom - top
-                    if (measuredWidth > 0 && measuredHeight > 0 &&
-                        initialLampaLoadStarted.compareAndSet(false, true)
-                    ) {
-                        LampacRuntimeState.appendLog(
-                            "Lampa WebView: первый запуск после измерения экрана ${measuredWidth}x${measuredHeight}."
-                        )
-                        changedView.post {
-                            (changedView as? WebView)?.loadUrl("$LAMPA_ORIGIN/app/index.html")
+            factory = { _ ->
+                webView.apply {
+                    addOnLayoutChangeListener { changedView, left, top, right, bottom, _, _, _, _ ->
+                        val measuredWidth = right - left
+                        val measuredHeight = bottom - top
+                        if (measuredWidth > 0 && measuredHeight > 0 &&
+                            initialLampaLoadStarted.compareAndSet(false, true)
+                        ) {
+                            LampacRuntimeState.appendLog(
+                                "Lampa WebView: первый запуск после измерения экрана ${measuredWidth}x${measuredHeight}."
+                            )
+                            changedView.post {
+                                (changedView as? WebView)?.loadUrl("$LAMPA_ORIGIN/app/index.html")
+                            }
+                        }
+                    }
+                    post {
+                        if (width > 0 && height > 0 &&
+                            initialLampaLoadStarted.compareAndSet(false, true)
+                        ) {
+                            LampacRuntimeState.appendLog(
+                                "Lampa WebView: запуск после измерения экрана ${width}x${height}."
+                            )
+                            loadUrl("$LAMPA_ORIGIN/app/index.html")
                         }
                     }
                 }
-                view.post {
-                    if (view.width > 0 && view.height > 0 &&
-                        initialLampaLoadStarted.compareAndSet(false, true)
-                    ) {
-                        LampacRuntimeState.appendLog(
-                            "Lampa WebView: запуск после измерения экрана ${view.width}x${view.height}."
-                        )
-                        view.loadUrl("$LAMPA_ORIGIN/app/index.html")
-                    }
-                }
-                view
             },
             modifier = Modifier.fillMaxSize(),
             update = { it.requestFocus() }
