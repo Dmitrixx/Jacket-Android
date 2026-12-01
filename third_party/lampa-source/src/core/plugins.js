@@ -20,6 +20,13 @@ let _blacklist = []
 let _awaits = []
 let _noload = []
 
+// The Android TV profile is single-user and intentionally excludes social feeds.
+function isDisabledSocialPlugin(url){
+    if(typeof url !== 'string') return false
+
+    return /(?:^|\\/)(?:shots|watchtogether|watch_together|friends|friend)(?:\\.js(?:[?#].*)?|\\/|[?#]|$)/i.test(url)
+}
+
 /**
  * Запуск
  */
@@ -47,6 +54,12 @@ function modify(){
     list.forEach(a=>{
         a.url = (a.url + '').replace('cub.watch', Manifest.cub_domain).replace('bwa.to', 'bwa.ad')
     })
+
+    const beforeSocialCleanup = list.length
+    list = list.filter(a=>!isDisabledSocialPlugin(a.url))
+    if(list.length !== beforeSocialCleanup){
+        console.log('Plugins','removed social plugins for Android TV:', beforeSocialCleanup - list.length)
+    }
 
     console.log('Plugins','modify:', list)
     
@@ -247,8 +260,8 @@ function task(call){
 
             puts = puts.filter((element, index) => {
                 return puts.indexOf(element) === index
-            })
-            
+            }).filter(url=>!isDisabledSocialPlugin(url))
+
             console.log('Plugins','load list:', puts)
 
             black_list.push('lipp.xyz')
