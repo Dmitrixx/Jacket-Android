@@ -94,15 +94,15 @@ object LampacModuleCatalog {
 }
 
 /**
- * Selects the Android default module profile. AdminPanel is enabled but
- * remains protected by Lampac's root password. Music is deliberately
- * disabled; unrelated and security-sensitive modules retain upstream flags.
+ * Selects the Android TV module profile. AdminPanel is enabled but remains
+ * protected by Lampac's root password. Music and WatchTogether are disabled;
+ * WatchTogether is a friend/social feature outside this single-user TV build.
  */
 object LampacCoreModuleManifestPolicy {
     val DEFAULT_ENABLED_MODULES: Set<String> =
-        linkedSetOf("AdminPanel", "Tracks", "WatchTogether")
+        linkedSetOf("AdminPanel", "Tracks")
 
-    val DEFAULT_DISABLED_MODULES: Set<String> = setOf("Music")
+    val DEFAULT_DISABLED_MODULES: Set<String> = setOf("Music", "WatchTogether")
 
     /**
      * Applies the selected defaults only to official module manifests.
