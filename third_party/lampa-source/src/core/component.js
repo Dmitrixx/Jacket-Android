@@ -11,7 +11,6 @@ import nocomponent from '../components/nocomponent'
 import timetable from '../components/timetable'
 import subscribes from '../components/subscribes'
 import company from '../components/company'
-import feed from '../components/feed'
 import bookmarks from '../components/bookmarks'
 import episodes from '../components/episodes'
 import myperson from '../components/myperson'
@@ -20,7 +19,6 @@ import ai_recommendations from '../components/recommendations'
 import discuss from '../components/discuss'
 import recomend from '../components/recomend'
 import watch_history from '../components/watch_history'
-import friend from '../components/friend'
 
 let component = {
     main,
@@ -36,7 +34,6 @@ let component = {
     timetable,
     subscribes,
     company,
-    feed,
     bookmarks,
     episodes,
     myperson,
@@ -44,8 +41,7 @@ let component = {
     ai_recommendations,
     discuss,
     recomend,
-    watch_history,
-    friend
+    watch_history
 }
 
 /**
