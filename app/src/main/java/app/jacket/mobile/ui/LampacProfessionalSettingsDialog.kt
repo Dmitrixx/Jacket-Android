@@ -1492,7 +1492,7 @@ private fun GStreamerSettingsDialog(
                         transcodeAv1 = true
                         transcodeVp9 = true
                         transcodeVp8 = false
-                        transcodeAvi = false
+                        transcodeAvi = true
                         hdrToSdr = false
                         videoBitrate = "8000"
                     }) { Text("Совместимость") }
@@ -1506,6 +1506,8 @@ private fun GStreamerSettingsDialog(
                     transcodeVp9, { transcodeVp9 = it })
                 GStreamerSwitchRow("HDR → SDR", "Tone mapping PQ/HLG в SDR BT.709 с перекодированием.",
                     hdrToSdr, { hdrToSdr = it })
+                GStreamerSwitchRow("AVI → H.264", "Необходимо для воспроизведения AVI через встроенный транскодер; повышает нагрузку на CPU/GPU.",
+                    transcodeAvi, { transcodeAvi = it })
                 TextButton(onClick = { showAdvanced = !showAdvanced }) {
                     Text(if (showAdvanced) "Скрыть расширенные параметры" else "Показать расширенные параметры")
                 }
@@ -1516,8 +1518,6 @@ private fun GStreamerSettingsDialog(
                         transcodeH264, { transcodeH264 = it })
                     GStreamerSwitchRow("VP8 → H.264", "Разрешить и перекодировать VP8.",
                         transcodeVp8, { transcodeVp8 = it })
-                    GStreamerSwitchRow("AVI → H.264", "Разрешить AVI с перекодированием.",
-                        transcodeAvi, { transcodeAvi = it })
                     HorizontalDivider()
                     Text("Сегменты и кеш", fontWeight = FontWeight.Bold)
                     GStreamerNumberField("Сегмент, сек", segmentSeconds, { segmentSeconds = it }, Modifier.fillMaxWidth())
