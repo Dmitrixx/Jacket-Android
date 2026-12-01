@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.66 — Restore the original Lampa Android player settings
+
+- Append the official `lampa_client` WebView user-agent marker so Lampa detects the host as Android and exposes its upstream player selectors for online video, IPTV and torrents.
+- Remove the wrapper-specific torrent and final-fallback overrides that bypassed the user's selected player and forced playback outside Lampa.
+- Keep only the narrow native bridge on Lampa's original `Android.openPlayer()` branch; preserve the upstream HTML5 player when `Встроенный` is selected.
+- Keep the episode-queue bridge for Android external players, including source-index preservation, stale-queue rejection and deferred provider URL fallback.
+
 ## 3.0.65 — Visible Lampac parameter editor and PRoot cache binding fix
 
 - Fix the advanced-settings content panel so parameter cards remain visible inside a single scrollable TV-friendly pane.
