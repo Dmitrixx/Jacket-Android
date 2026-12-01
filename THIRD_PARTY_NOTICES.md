@@ -7,7 +7,7 @@
 - Complete source: third_party/lampa-source/
 - Licence: upstream LICENSE (GPL-2.0).
 
-The Android build compiles the upstream Lampa web client and adds only a loopback Lampac URL plus an Android WebView bridge script. Upstream copyright notices and licence files are retained.
+The Android build uses the pinned upstream Lampa source with local product pruning: only Russian translations are retained, and the CUB friends subsystem plus discovery-feed feature are removed. The build adds a loopback Lampac URL and an Android WebView bridge. Upstream copyright notices and licence files are retained.
 
 ## Lampac NextGen
 
