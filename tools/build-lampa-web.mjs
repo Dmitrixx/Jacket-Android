@@ -212,7 +212,9 @@ function start(data){
         embedded = []
     }
 
-    if(torrentServerUrl && id >= 0){
+    // Lampac's embedded probe describes the selected file's own tracks.
+    // Do not wait for TorrServer's optional external-audio API before showing them.
+    if(!hasLampacProbe && torrentServerUrl && id >= 0){
         audio_net.timeout(20000)
         audio_net.silent(torrentServerUrl + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
             if(mine !== session) return
@@ -244,6 +246,8 @@ function start(data){
       gstAudioTracksPatched =
         code.includes("data.lampac_gst_probe") &&
         code.includes("data.lampac_gst_probe_url") &&
+        code.includes("(data.torrent_hash || data.lampac_gst_probe_url)") &&
+        code.includes("!hasLampacProbe && torrentServerUrl") &&
         code.includes("typeof tr.index === 'number' ? tr.index : index");
       if (!gstAudioTracksPatched) {
         throw new Error("The Lampa in-player GStreamer audio compatibility transform was incomplete");
