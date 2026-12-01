@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.74 — Clean incompatible Lampa rollback bundles
+
+- Remove an incompatible or incomplete previous web bundle after restoring the APK-matched assets.
+- Keep future Lampa web updates retryable after a cross-branch update has been rolled back.
+
 ## 3.0.73 — Isolate Lampa web updates by APK branch
 
 - Publish separate standalone Lampa web bundles for the `main` and `main32` app channels.

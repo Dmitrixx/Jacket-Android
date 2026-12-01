@@ -404,6 +404,11 @@ internal object LampaWebAssetUpdater {
             if (previous.renameTo(current)) return current
             return previous
         }
+
+        // Remove an incompatible or incomplete rollback directory as well.
+        // Otherwise the next installer attempt would see "previous" without
+        // "current" and refuse to stage a valid channel-matched bundle.
+        previous.deleteRecursively()
         return null
     }
 
