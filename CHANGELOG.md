@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.72 — Remove remaining friends dependency from Lampa card options
+
+- Remove the final card-options import and action that referenced the deleted CUB friends subsystem.
+- Keep ordinary card options and AI recommendations intact.
+- Preserve the Russian-only language setup and previously repaired settings imports.
+
 ## 3.0.71 — Remove stale language-selector dependency after Russian-only cleanup
 
 - Remove the obsolete language-picker import and event handler from Lampa settings; the language-selection module was intentionally removed in the Russian-only build.
