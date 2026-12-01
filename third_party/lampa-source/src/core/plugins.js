@@ -24,7 +24,7 @@ let _noload = []
 function isDisabledSocialPlugin(url){
     if(typeof url !== 'string') return false
 
-    return /(?:^|\\/)(?:shots|watchtogether|watch_together|friends|friend)(?:\\.js(?:[?#].*)?|\\/|[?#]|$)/i.test(url)
+    return /(?:^|\/)(?:shots|watchtogether|watch_together|friends|friend)(?:\.js(?:[?#].*)?|\/|[?#]|$)/i.test(url)
 }
 
 /**
