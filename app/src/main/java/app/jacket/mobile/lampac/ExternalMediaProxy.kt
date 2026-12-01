@@ -747,13 +747,35 @@ internal fun routeExternalMediaUrl(rawUrl: String, proxyPort: Int?): String? {
     )
 }
 
-private fun isExternalMediaPath(path: String): Boolean =
-    path == "/ts/stream" ||
+private fun isExternalMediaPath(path: String): Boolean {
+    if (
+        path == "/ts/stream" ||
         path.startsWith("/ts/stream/") ||
         path == "/ts/gst" ||
         path.startsWith("/ts/gst/") ||
         path.startsWith("/proxy/") ||
         path.startsWith("/proxy-dash/")
+    ) return true
+
+    // Lampac GStreamer HLS playback routes. Keep this whitelist narrow: do not
+    // expose /gst/add, /gst/remove, /gst/probe or other control endpoints.
+    if (path == "/gst/start.m3u8") return true
+    val parts = path.removePrefix("/gst/").split('/')
+    if (parts.size < 2 || !parts[0].matches(Regex("[0-9]{1,20}"))) return false
+
+    return when {
+        parts.size == 2 ->
+            parts[1] in setOf("master.m3u8", "video.m3u8", "init.mp4")
+        parts.size == 3 && parts[1] == "seg" ->
+            parts[2].matches(Regex("[0-9]{1,10}\\.m4s"))
+        parts.size == 3 && parts[1] == "subs" ->
+            parts[2].matches(Regex("[0-9]{1,10}\\.m3u8"))
+        parts.size == 4 && parts[1] == "subs" ->
+            parts[2].matches(Regex("[0-9]{1,10}")) &&
+                parts[3].matches(Regex("[0-9]{1,10}\\.vtt"))
+        else -> false
+    }
+}
 
 /** Process-wide proxy owner; the Lampac foreground service controls its lifetime. */
 internal object ExternalMediaProxy {
