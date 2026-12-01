@@ -171,7 +171,7 @@ object LampacEmbeddedConfig {
         .put("dlna", true)
         .put("tracks", true)
         .put("catalog", true)
-        .put("watch_together", true)
+        .put("watch_together", false)
         .put("tmdbProxy", true)
         .put("cubProxy", true)
         .put("online", true)
@@ -189,7 +189,15 @@ object LampacEmbeddedConfig {
         val before = plugins.toString()
         val defaults = buildDefaultClientPlugins()
         defaults.keys().forEach { key ->
-            if (!plugins.has(key)) plugins.put(key, defaults.getBoolean(key))
+            val defaultValue = defaults.getBoolean(key)
+            if (key == "watch_together") {
+                // Watch Together is a friend/social feature and is not part
+                // of the Android TV profile, including on upgraded installs.
+                if (plugins.optBoolean(key, false)) plugins.put(key, false)
+                else if (!plugins.has(key)) plugins.put(key, false)
+            } else if (!plugins.has(key)) {
+                plugins.put(key, defaultValue)
+            }
         }
         return before != plugins.toString()
     }
