@@ -9,28 +9,28 @@ import java.nio.file.Files
 
 class LampacGStreamerPluginCompatibilityPatchesTest {
     private val fixture = """
-        function createPlaylist(data, audioIndex) {
-                    var item = Object.assign({}, p);
-                    delete item.torrent_hash;
-                    var src = (p.url + '').replace(/&(preload|stat|m3u)/g, '&play');
-                    item.url = account('/gst/start.m3u8?linkencode=' + encodeURIComponent(src));
-            audioIndex: index || 0
-        }
-
-        function resolveMediaUrl(data) {
-            return data.url;
-        }
-
-        function handlePlayerStart(e) {
-                    var src = e.data.url.replace(/&(preload|stat|m3u)/g, '&play');
-                    delete e.data.torrent_hash;
-                    if (!items.length || items.length == 1) {
-                        Lampa.Noty.show('Не удалось запустить транскодинг');
-                        e.data.url = json.hls;
-                    }
-                    Lampa.Noty.show('Не удалось запустить транскодинг');
-        }
-    """.trimIndent()
+|    function createPlaylist(data, audioIndex) {
+|                var item = Object.assign({}, p);
+|                delete item.torrent_hash;
+|                var src = (p.url + '').replace(/&(preload|stat|m3u)/g, '&play');
+|                item.url = account('/gst/start.m3u8?linkencode=' + encodeURIComponent(src));
+|            audioIndex: index || 0
+|    }
+|
+|    function resolveMediaUrl(data) {
+|        return data.url;
+|    }
+|
+|    function handlePlayerStart(e) {
+|                var src = e.data.url.replace(/&(preload|stat|m3u)/g, '&play');
+|                    delete e.data.torrent_hash;
+|                    if (!items.length || items.length == 1) {
+|                        Lampa.Noty.show('Не удалось запустить транскодинг');
+|                        e.data.url = json.hls;
+|                    }
+|                    Lampa.Noty.show('Не удалось запустить транскодинг');
+|    }
+|""".trimMargin()
 
     @Test
     fun preservesTorrentMetadataAndRoutesAudioChoiceToPlayerPanel() {
