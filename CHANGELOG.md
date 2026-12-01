@@ -6,7 +6,7 @@
 - Refresh the bundled web build identity to report Lampa 3.4.9.
 - Improve the professional Lampac settings panel for Android TV: larger D-pad targets, clearer category names and descriptions, visible remote-control hints and larger switch/edit controls.
 - Keep the underlying `init.conf` keys and values unchanged; friendly names are presentation-only, and existing backup/diagnostic/save behavior is retained.
-- Keep Lampac release updates on the official GitHub release metadata path, with the existing SHA-256 verification before installation.
+- Resolve the latest official stable Lampac release during fresh installation and in the update center (1.91.1 is the current stable release as of 2026-12-01); require GitHub-published SHA-256 and asset size before installing.
 
 ## 3.0.67 — Restore the native Lampa HTTP bridge
 
