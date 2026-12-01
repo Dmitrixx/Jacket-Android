@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.75
+- Add WebView/Lampa startup diagnostics: JavaScript console errors, loading progress, local resource 404s, HTTP errors and a boot-timeout recovery dialog.
+- Add an on-screen diagnostic journal with a manual Lampa reload action.
+
 ## 3.0.74 — Clean incompatible Lampa rollback bundles
 
 - Remove an incompatible or incomplete previous web bundle after restoring the APK-matched assets.

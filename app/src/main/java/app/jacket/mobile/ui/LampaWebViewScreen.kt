@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.ConsoleMessage
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -57,6 +58,7 @@ import java.nio.charset.StandardCharsets
 
 private const val LAMPA_ORIGIN = "http://127.0.0.1:9118"
 private const val LAMPA_ASSET_PREFIX = "/app/"
+private val loggedMissingLampaAssets = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
 @Composable
 fun LampaWebViewScreen(
@@ -65,7 +67,9 @@ fun LampaWebViewScreen(
     onOpenLampacSettings: () -> Unit,
     onOpenAdBlockSettings: () -> Unit,
     onOpenByeDpi: () -> Unit,
-    adminPanelNavigationRequest: Int = 0
+    adminPanelNavigationRequest: Int = 0,
+    onBootStatus: (String) -> Unit = {},
+    reloadRequest: Int = 0
 ) {
     val context = LocalContext.current
     val playerOpen = remember { mutableStateOf(false) }
@@ -188,6 +192,45 @@ fun LampaWebViewScreen(
 
             webChromeClient = chromeClient ?: WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    if (url != null && isLocalLampaOrigin(Uri.parse(url))) {
+                        onBootStatus("Lampa: загружается локальный интерфейс")
+                        LampacRuntimeState.appendLog("Lampa WebView: начата загрузка главного документа.")
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (url != null && isLocalLampaOrigin(Uri.parse(url))) {
+                        onBootStatus("Lampa: документ загружен, ожидается инициализация JavaScript")
+                        LampacRuntimeState.appendLog("Lampa WebView: главный документ загружен; проверяем состояние загрузчика.")
+                        view?.evaluateJavascript(
+                            "(function(){var s=document.querySelector('.lp-status');var p=document.querySelector('.lp-step');return JSON.stringify({appready:!!window.appready,prepared:!!window.prepared_app,step:p?p.textContent:'',status:s?s.textContent:'',welcome:!!document.querySelector('.welcome')});})()"
+                        ) { snapshot ->
+                            if (!snapshot.isNullOrBlank() && snapshot != "null") {
+                                LampacRuntimeState.appendLog("Lampa JS boot snapshot: $snapshot")
+                            }
+                        }
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    val uri = request?.url ?: return
+                    val status = errorResponse?.statusCode ?: return
+                    val isScriptOrStyle = uri.path.orEmpty().endsWith(".js", true) ||
+                        uri.path.orEmpty().endsWith(".css", true)
+                    if (status >= 400 && (request.isForMainFrame || isLocalLampaOrigin(uri) || isScriptOrStyle)) {
+                        LampacRuntimeState.appendLog(
+                            "WebView HTTP $status: ${diagnosticUrl(uri)}"
+                        )
+                    }
+                }
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest
@@ -217,7 +260,19 @@ fun LampaWebViewScreen(
                     error: android.webkit.WebResourceError?
                 ) {
                     super.onReceivedError(view, request, error)
+                    if (request != null) {
+                        val uri = request.url
+                        val isScriptOrStyle = uri.path.orEmpty().endsWith(".js", true) ||
+                            uri.path.orEmpty().endsWith(".css", true)
+                        if (request.isForMainFrame || isLocalLampaOrigin(uri) || isScriptOrStyle) {
+                            LampacRuntimeState.appendLog(
+                                "WebView load error ${error?.errorCode ?: "unknown"}: " +
+                                    "${error?.description ?: "нет описания"} — ${diagnosticUrl(uri)}"
+                            )
+                        }
+                    }
                     if (request?.isForMainFrame == true) {
+                        onBootStatus("Ошибка загрузки главного документа Lampa")
                         Toast.makeText(
                             context,
                             "Не удалось открыть встроенный интерфейс Lampa",
@@ -233,6 +288,15 @@ fun LampaWebViewScreen(
 
     SideEffect {
         webViewReference.value = webView
+    }
+
+    LaunchedEffect(reloadRequest) {
+        if (reloadRequest > 0) {
+            onBootStatus("Lampa: повторная загрузка интерфейса")
+            LampacRuntimeState.appendLog("Lampa WebView: пользователь запросил повторную загрузку интерфейса.")
+            webView.stopLoading()
+            webView.reload()
+        }
     }
 
     LaunchedEffect(adminPanelNavigationRequest) {
@@ -489,18 +553,31 @@ private fun interceptLampaAsset(
 
     return try {
         val mime = lampaMimeType(relative)
+        val stream = LampaWebAssetUpdater.openAsset(context, relative)
+        if (stream == null) {
+            if (loggedMissingLampaAssets.add(relative)) {
+                LampacRuntimeState.appendLog("Lampa asset 404: /app/$relative отсутствует и во встроенном APK, и в активном обновлении.")
+            }
+            return textResponse(404, "Not Found")
+        }
         WebResourceResponse(
             mime.first,
             mime.second,
             200,
             "OK",
             mapOf("Cache-Control" to "no-store"),
-            LampaWebAssetUpdater.openAsset(context, relative) ?: return textResponse(404, "Not Found")
+            stream
         )
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        if (loggedMissingLampaAssets.add(relative)) {
+            LampacRuntimeState.appendLog("Lampa asset error: /app/$relative — ${error.javaClass.simpleName}.")
+        }
         textResponse(404, "Not Found")
     }
 }
+
+private fun diagnosticUrl(uri: Uri): String =
+    "${uri.scheme}://${uri.host ?: "unknown"}${uri.path.orEmpty()}"
 
 private fun isLocalLampaOrigin(uri: Uri): Boolean =
     uri.scheme.equals("http", true) &&
@@ -1295,6 +1372,24 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private class LampaFullscreenChromeClient(
     private val activity: Activity
 ) : WebChromeClient() {
+    override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+        val message = consoleMessage.message().orEmpty()
+        val level = consoleMessage.messageLevel()
+        val startupMessage = message.contains("LoadingProgress") ||
+            message.contains("Loader", true) ||
+            message.contains("appready", true)
+        if (level == ConsoleMessage.MessageLevel.ERROR ||
+            level == ConsoleMessage.MessageLevel.WARNING ||
+            startupMessage
+        ) {
+            val source = consoleMessage.sourceId().substringAfterLast('/').take(90)
+            LampacRuntimeState.appendLog(
+                "Lampa JS ${level.name}: ${message.take(360)} [$source:${consoleMessage.lineNumber()}]"
+            )
+        }
+        return true
+    }
+
     private var customView: View? = null
     private var customViewCallback: CustomViewCallback? = null
     private var previousSystemUiVisibility: Int = 0

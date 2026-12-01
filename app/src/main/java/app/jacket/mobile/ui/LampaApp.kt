@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import app.jacket.mobile.lampac.UpdateCheckResult
 import androidx.compose.runtime.key
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 
@@ -111,12 +113,34 @@ fun LampaApp(onExit: () -> Unit) {
     var lampaUpdating by remember { mutableStateOf(false) }
     var lampaUpdateProgress by remember { mutableStateOf<Int?>(null) }
     var webAssetRevision by remember { mutableStateOf(0) }
+    var webBootStatus by remember { mutableStateOf("Ожидаем запуска интерфейса Lampa") }
+    var webBootDiagnosticsVisible by remember { mutableStateOf(false) }
+    var webReloadRequest by remember { mutableStateOf(0) }
+    val latestWebBootStatus = rememberUpdatedState(webBootStatus)
     val busy = checkingInstallation || runtime.phase == LampacRuntimePhase.INSTALLING ||
         runtime.phase == LampacRuntimePhase.STARTING ||
         runtime.phase == LampacRuntimePhase.STOPPING
     // Read the delegated StateFlow snapshot once; this also keeps nullable progress
     // smart-casts stable inside Compose's deferred progress lambda.
     val progress = runtime.progress
+    LaunchedEffect(webReloadRequest) {
+        delay(45_000)
+        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
+            webBootDiagnosticsVisible = true
+            LampacRuntimeState.appendLog(
+                "Диагностика запуска: Lampa не сообщила о готовности за 45 секунд. " +
+                    "Последний статус: ${latestWebBootStatus.value}"
+            )
+        }
+    }
+
+    LaunchedEffect(runtime.logs.lastOrNull()) {
+        if (runtime.logs.any { it.contains("LoadingProgress status: Send app ready") }) {
+            webBootStatus = "Lampa готова"
+            webBootDiagnosticsVisible = false
+        }
+    }
+
     LaunchedEffect(settingsVisible) {
         if (!settingsVisible) {
             adminPanelPassword = null
@@ -218,10 +242,68 @@ fun LampaApp(onExit: () -> Unit) {
                 onOpenLampacSettings = { settingsVisible = true },
                 onOpenAdBlockSettings = { adBlockSettingsVisible = true },
                 onOpenByeDpi = { byeDpiSettingsVisible = true },
-                adminPanelNavigationRequest = adminPanelNavigationRequest
+                adminPanelNavigationRequest = adminPanelNavigationRequest,
+                onBootStatus = { status -> webBootStatus = status },
+                reloadRequest = webReloadRequest
             )
         }
 
+    }
+
+    if (webBootDiagnosticsVisible) {
+        AlertDialog(
+            onDismissRequest = { webBootDiagnosticsVisible = false },
+            title = { Text("Диагностика запуска Lampa", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Текущий статус: $webBootStatus", fontWeight = FontWeight.Medium)
+                    Text(
+                        "Последние сообщения WebView, JavaScript и локальных ресурсов:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    runtime.logs.takeLast(30).forEach { line ->
+                        Text(line, style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (runtime.logs.isEmpty()) {
+                        Text("Сообщения пока не получены.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        webBootDiagnosticsVisible = false
+                        webBootStatus = "Запрошена повторная загрузка Lampa"
+                        webReloadRequest += 1
+                    }) {
+                        Text("Перезапустить")
+                    }
+                    TextButton(onClick = {
+                        clipboardManager.setText(
+                            AnnotatedString(
+                                buildString {
+                                    appendLine("Статус: $webBootStatus")
+                                    append(runtime.logs.joinToString("\n"))
+                                }
+                            )
+                        )
+                    }) {
+                        Text("Копировать журнал")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { webBootDiagnosticsVisible = false }) {
+                    Text("Закрыть")
+                }
+            }
+        )
     }
 
     if (settingsVisible) {
