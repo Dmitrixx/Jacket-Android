@@ -17,7 +17,7 @@ import Timer from './timer'
 let socket
 let ping
 
-let uid      = Utils.uid()
+let uid
 let devices  = []
 let listener = Subscribe()
 let expects  = []
@@ -28,6 +28,10 @@ let terminal_access = false
 let reconnect
 let timers_added = false
 
+function getUid(){
+    if(!uid) uid = Utils.uid()
+    return uid
+}
 
 function connect(){
     if(!window.lampa_settings.socket_use) return
@@ -290,7 +294,7 @@ function send(method, data){
 
     listener.send('send',{method, data})
 
-    data.device_id = uid
+    data.device_id = getUid()
     data.name      = Utils.capitalizeFirstLetter(name_devise) + ' - ' + Storage.field('device_name')
     data.method    = method
     data.version   = 2
@@ -318,7 +322,7 @@ export default {
     listener,
     init: connect,
     send,
-    uid: ()=> uid,
+    uid: getUid,
     devices: ()=> devices,
     restart,
     terminalAccess: ()=> terminal_access,

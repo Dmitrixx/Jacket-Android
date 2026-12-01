@@ -1431,7 +1431,7 @@ private class LampaFullscreenChromeClient(
         ) {
             val source = consoleMessage.sourceId().substringAfterLast('/').take(90)
             LampacRuntimeState.appendLog(
-                "Lampa JS ${level.name}: ${message.take(360)} [$source:${consoleMessage.lineNumber()}]"
+                "Lampa JS ${level.name}: ${message.take(1200)} [$source:${consoleMessage.lineNumber()}]"
             )
         }
         return true

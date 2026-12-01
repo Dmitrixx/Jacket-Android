@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.79
+- Fix the second Lampa startup cycle: Socket previously called Utils.uid() at module load, before Utils had finished initialization; generate the socket UID lazily on first use.
+- Add a pre-app.js JavaScript exception handler that records full stack traces in the native diagnostic journal; reject eager Socket UID initialization during web builds.
+
 ## 3.0.78
 - Fix the Lampa startup crash caused by a circular module dependency when Utils.onceInit was accessed during module evaluation.
 - Move the once-only initializer into a dependency-free helper and migrate all active Lampa call sites; add a build-time guard against regression.

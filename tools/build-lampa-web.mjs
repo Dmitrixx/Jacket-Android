@@ -286,11 +286,27 @@ const appScriptTag = '<script src="app.js"></script>';
 if (!html.includes(appScriptTag)) {
   throw new Error("The upstream Lampa index no longer has the expected app.js entry point");
 }
+const bootDiagnosticsScript = `<script>
+(function () {
+    function report(prefix, error, source, line, column) {
+        var message = prefix + ': ' + (error && error.message ? error.message : String(error || 'unknown'));
+        if (source) message += ' @ ' + source + ':' + (line || 0) + ':' + (column || 0);
+        if (error && error.stack) message += '\\n' + error.stack;
+        console.error('[LampaBoot] ' + message);
+    }
+    window.addEventListener('error', function (event) {
+        report('window.error', event.error || event.message, event.filename, event.lineno, event.colno);
+    }, true);
+    window.addEventListener('unhandledrejection', function (event) {
+        report('unhandledrejection', event.reason, '', 0, 0);
+    });
+})();
+</script>`;
 const bridgeScript = [
   '<script>window.__LAMPA_LAMPAC_URL__ = "http://127.0.0.1:9118";</script>',
   '<script src="plugins/modification.js"></script>'
 ].join("\n");
-html = html.replace(appScriptTag, appScriptTag + "\n" + bridgeScript);
+html = html.replace(appScriptTag, bootDiagnosticsScript + "\n" + appScriptTag + "\n" + bridgeScript);
 await writeFile(indexPath, html, "utf8");
 
 const modificationSource = path.join(repoRoot, "lampa-android", "modification.js");
@@ -342,6 +358,9 @@ const css = await readFile(path.join(outputRoot, "css", "app.css"));
 const builtAppJs = appJs.toString("utf8");
 if (builtAppJs.includes("Utils.onceInit(")) {
   throw new Error("A module still calls Utils.onceInit at top level; this can reintroduce a circular initialization crash");
+}
+if (builtAppJs.includes("var _uid = Utils.uid()")) {
+  throw new Error("Socket must not call Utils.uid() during module evaluation; this is an eager circular-import crash");
 }
 const onceInitOffsets = [];
 let onceInitSearchOffset = 0;
