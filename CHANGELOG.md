@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.67 — Restore the native Lampa HTTP bridge
+
+- Implement the upstream `AndroidJS.httpReq(json, requestId)`, `getResp(requestId)` and binary-body capability methods required by Lampa and Lampac extensions.
+- Execute native HTTP requests asynchronously and return the expected `Lampa.Android.httpCall()` completion callback and response payload.
+- Preserve request methods, custom headers, redirects, timeouts, response headers, Base64 request/response bodies and the upstream 2 MiB response safety limit.
+- Keep plugin-provided headers intact; do not overwrite Referer or inject client-identification headers into unrelated third-party requests.
+
 ## 3.0.66 — Restore the original Lampa Android player settings
 
 - Append the official `lampa_client` WebView user-agent marker so Lampa detects the host as Android and exposes its upstream player selectors for online video, IPTV and torrents.
