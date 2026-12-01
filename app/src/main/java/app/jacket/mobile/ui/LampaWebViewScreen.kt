@@ -1165,17 +1165,25 @@ private class LampaAndroidBridge(
             dddIntents + uplayerIntents + media3Intents)
             .distinctBy { it.component?.packageName ?: it.getPackage() }
 
-        // A generic video/* activity receives only the current URL. It cannot
-        // continue the Lampa episode queue, so returning true here would silently
-        // break manual/automatic episode switching. Let the JS bridge fall back
-        // to Lampa's own PlayerPlaylist-backed HTML5 player instead.
-        if (playlistUris.size > 1 && playlistPlayerIntents.isEmpty()) {
+        // Prefer a queue-aware external player when available. If the device only has
+        // generic video/* apps, still honor Lampa's explicit Android choice: open the
+        // current episode through the Android resolver instead of silently switching
+        // to Lampa's WebView player. Such a generic app may not support next/previous.
+        val playlistQueueUnavailable = playlistUris.size > 1 && playlistPlayerIntents.isEmpty()
+        if (playlistQueueUnavailable) {
             LampacRuntimeState.appendLog(
-                "Внешний плеер: нет установленного плеера с поддержкой очереди серий; " +
-                    "переключение серий останется во встроенном плеере Lampa."
+                "Внешний плеер: нет приложения с API очереди серий; открываем текущую серию через Android chooser."
             )
-            return false
+            mainHandler.post {
+                Toast.makeText(
+                    context,
+                    "Внешний плеер: переключение серий зависит от выбранного приложения",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
+
+        val playlistDeferred = payload.optBoolean("playlistDeferred", false)
 
         val availablePackages = (
             handlers.map { it.activityInfo.packageName } +
@@ -1209,12 +1217,14 @@ private class LampaAndroidBridge(
             ?: playlistPlayerIntents.firstNotNullOfOrNull {
                 it.component?.packageName ?: it.getPackage()
             }
-        val selectedIntent = if (playlistUris.size > 1) {
-            // Never launch a generic single-URL activity for a multi-episode
-            // session. A queue-capable target is required to preserve next/prev.
-            queueIntentForPreferred ?: firstQueueIntent
-        } else {
-            queueIntentForPreferred
+        val selectedIntent = when {
+            // A URL-producing callback cannot be serialized by the Android shell;
+            // the JS bridge marks this as a single-current-episode handoff.
+            playlistDeferred -> Intent.createChooser(playerIntent, "Выберите видеоплеер")
+            playlistUris.size > 1 && playlistQueueUnavailable ->
+                Intent.createChooser(playerIntent, "Выберите видеоплеер")
+            playlistUris.size > 1 -> queueIntentForPreferred ?: firstQueueIntent
+            else -> queueIntentForPreferred
                 ?: fallbackPackage?.let { packageName ->
                     playlistPlayerIntents.firstOrNull {
                         (it.component?.packageName ?: it.getPackage()) == packageName
