@@ -42,11 +42,202 @@ await cp(publicRoot, outputRoot, { recursive: true });
 
 // This wrapper-specific transform is build-time only; the vendored upstream source stays untouched.
 const playerSourcePath = path.join(sourceRoot, "src", "interaction", "player.js").replace(/\\/g, "/");
+const gstAudioSourcePath = path.join(sourceRoot, "src", "interaction", "player", "gst_audio.js").replace(/\\/g, "/");
 let androidExternalHandoffPatched = false;
+let gstAudioTracksPatched = false;
 const embeddedAndroidShellCompatibility = {
   name: "lampa-android-shell-compatibility",
   transform(code, id) {
     const sourceId = id.split("?")[0].replace(/\\/g, "/");
+
+    if (sourceId === gstAudioSourcePath) {
+      const originalAudioIndex = "        audio: index,";
+      const patchedAudioIndex = "        audio: typeof tr.index === 'number' ? tr.index : index,";
+      if (code.split(originalAudioIndex).length !== 2) {
+        throw new Error("The upstream Lampa GStreamer audio selector changed; review its track mapping");
+      }
+      code = code.replace(originalAudioIndex, patchedAudioIndex);
+
+      const originalStart = `function start(data){
+    stop()
+
+    if(!isGst(data) || data.voiceovers || !Torserver.url()) return
+
+    let id = SubsTorserver.fileIndex(data)
+
+    if(id < 0) return
+
+    let mine     = session
+    let embedded = null
+    let external = null
+
+    // дорожки файла и внешние приходят отдельными запросами: показываем, когда есть оба ответа
+    let ready = ()=>{
+        if(mine !== session || embedded === null || external === null) return
+
+        show(data, embedded, external, mine)
+    }
+
+    probe_net.timeout(60000)
+
+    probe_net.silent(Torserver.url() + '/gst/' + encodeURIComponent(data.torrent_hash) + '/probe?index=' + id, (json)=>{
+        if(mine !== session) return
+
+        let probe = parseGst(json)
+
+        embedded = probe ? probe.tracks.filter(tr=>tr.type == 'audio') : []
+
+        ready()
+    }, ()=>{
+        if(mine !== session) return
+
+        embedded = []
+
+        ready()
+    }, false, {dataType: 'json'})
+
+    audio_net.timeout(20000)
+
+    audio_net.silent(Torserver.url() + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
+        if(mine !== session) return
+
+        external = Array.isArray(json) ? json.filter(Boolean) : []
+
+        ready()
+    }, ()=>{
+        // старый TorrServer без /audio: остаются только дорожки файла
+        if(mine !== session) return
+
+        external = []
+
+        ready()
+    }, false, {dataType: 'json'})
+}`;
+      const patchedStart = `function probeAudioTracks(json){
+    const probe = json && (json.probe || json);
+    const rawTracks = probe && (probe.tracks || probe.Tracks);
+
+    if(Array.isArray(rawTracks)){
+        return rawTracks.filter(track=>{
+            const type = String(track.type || track.Type || '').toLowerCase();
+            return type === 'audio';
+        }).map(track=>({
+            type: 'audio',
+            index: typeof track.index === 'number'
+                ? track.index
+                : typeof track.Index === 'number' ? track.Index : null,
+            lang: track.language || track.Language || '',
+            title: track.title || track.Title || '',
+            channels: track.channels || track.Channels || 0,
+            rate: track.rate || track.Rate || 0,
+            codec: track.codec || track.Codec || track.capsName || track.CapsName || ''
+        }));
+    }
+
+    const parsed = parseGst(probe);
+    return parsed ? parsed.tracks.filter(track=>track.type === 'audio') : [];
+}
+
+function start(data){
+    stop()
+
+    const torrentServerUrl = Torserver.url();
+    const lampacProbe = data && data.lampac_gst_probe;
+    const lampacProbeUrl = data && data.lampac_gst_probe_url;
+    const hasLampacProbe = Boolean(lampacProbe || lampacProbeUrl);
+
+    if(!isGst(data) || data.voiceovers || (!torrentServerUrl && !hasLampacProbe)) return
+
+    let id = typeof data.lampac_gst_file_index === 'number'
+        ? data.lampac_gst_file_index
+        : SubsTorserver.fileIndex(data);
+
+    if(id < 0 && !hasLampacProbe) return
+
+    let mine     = session
+    let embedded = null
+    let external = null
+
+    // Дорожки файла и внешние дорожки собираются независимо; меню открывается после обоих ответов.
+    let ready = ()=>{
+        if(mine !== session || embedded === null || external === null) return
+
+        show(data, embedded, external, mine)
+    }
+
+    if(lampacProbe){
+        embedded = probeAudioTracks(lampacProbe);
+    }
+    else if(lampacProbeUrl){
+        probe_net.timeout(60000)
+        probe_net.silent(lampacProbeUrl, (json)=>{
+            if(mine !== session) return
+
+            embedded = probeAudioTracks(json)
+            ready()
+        }, ()=>{
+            if(mine !== session) return
+
+            embedded = []
+            ready()
+        }, false, {dataType: 'json'})
+    }
+    else if(torrentServerUrl){
+        probe_net.timeout(60000)
+        probe_net.silent(torrentServerUrl + '/gst/' + encodeURIComponent(data.torrent_hash) + '/probe?index=' + id, (json)=>{
+            if(mine !== session) return
+
+            embedded = probeAudioTracks(json)
+            ready()
+        }, ()=>{
+            if(mine !== session) return
+
+            embedded = []
+            ready()
+        }, false, {dataType: 'json'})
+    }
+    else{
+        embedded = []
+    }
+
+    if(torrentServerUrl && id >= 0){
+        audio_net.timeout(20000)
+        audio_net.silent(torrentServerUrl + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
+            if(mine !== session) return
+
+            external = Array.isArray(json) ? json.filter(Boolean) : []
+            ready()
+        }, ()=>{
+            // Старый TorrServer без /audio: остаются встроенные дорожки файла.
+            if(mine !== session) return
+
+            external = []
+            ready()
+        }, false, {dataType: 'json'})
+    }
+    else{
+        external = []
+        ready()
+    }
+
+    if(lampacProbe){
+        ready()
+    }
+}`;
+      const count = code.split(originalStart).length - 1;
+      if (count !== 1) {
+        throw new Error("The upstream Lampa GStreamer start() handler changed; review the Lampac audio-probe bridge");
+      }
+      code = code.replace(originalStart, patchedStart);
+      gstAudioTracksPatched =
+        code.includes("data.lampac_gst_probe") &&
+        code.includes("data.lampac_gst_probe_url") &&
+        code.includes("typeof tr.index === 'number' ? tr.index : index");
+      if (!gstAudioTracksPatched) {
+        throw new Error("The Lampa in-player GStreamer audio compatibility transform was incomplete");
+      }
+      return { code, map: null };
+    }
 
     if (sourceId === playerSourcePath) {
       // Lampa defaults Android devices to Android.openPlayer(), not to the final
@@ -395,6 +586,9 @@ if (!builtAppJs.includes("__lampaAndroidExternalPlaybackData")) {
 }
 if (!androidExternalHandoffPatched) {
   throw new Error("The default Android player branch is not routed through the native playlist bridge");
+}
+if (!gstAudioTracksPatched) {
+  throw new Error("The Lampac GStreamer audio track selector is not integrated with the in-player panel");
 }
 if (appJs.length < 100_000 || css.length < 20_000) {
   throw new Error("The built Lampa web assets appear incomplete");
