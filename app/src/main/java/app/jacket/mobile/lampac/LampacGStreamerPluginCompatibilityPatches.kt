@@ -6,12 +6,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * Keeps the metadata needed by Lampa's native in-player GStreamer audio selector.
+ * Routes Lampac GStreamer playback straight into Lampa's player.
  *
- * Lampac's stock GStreamer client used to remove torrent_hash and open a second
- * audio-selection modal before playback. The Android TV build uses Lampa's own
- * player panel instead: it needs the original torrent hash, file index and
- * probe result on the Player data object.
+ * The audio probe is requested by Lampa's GstAudio player integration only after
+ * Player.start. The player panel, not a pre-play selection dialog, owns track choice.
  */
 internal object LampacGStreamerPluginCompatibilityPatches {
     private const val PLAYLIST_DELETE = "                delete item.torrent_hash;"
@@ -21,22 +19,11 @@ internal object LampacGStreamerPluginCompatibilityPatches {
         "            audioIndex: typeof track.index === 'number' ? track.index : (index || 0)"
     private const val PLAYLIST_SOURCE =
         "                var src = (p.url + '').replace(/&(preload|stat|m3u)/g, '&play');"
-    private const val CURRENT_SOURCE =
-        "                var src = e.data.url.replace(/&(preload|stat|m3u)/g, '&play');"
     private const val PLAYLIST_MARKER = "// Lampa Android: preserve per-episode audio probe metadata."
-    private const val CURRENT_MARKER = "// Lampa Android: expose the probe to the in-player audio selector."
-    private const val ORIGINAL_MODAL_CONDITION =
-        "                    if (!items.length || items.length == 1) {"
-    private const val PATCHED_MODAL_CONDITION =
-        "                    if (json.hls) {"
-    private const val ERROR_HELPER_ANCHOR = "    function resolveMediaUrl(data) {"
-    private const val ERROR_HELPER_MARKER = "// Lampa Android: include the server reason in transcode errors."
-    private const val ORIGINAL_BAD_RESPONSE_TOAST =
-        "                        Lampa.Noty.show('Не удалось запустить транскодинг');"
-    private const val PATCHED_BAD_RESPONSE_TOAST = "                        showTranscodeError(json);"
-    private const val ORIGINAL_REQUEST_ERROR_TOAST =
-        "                    Lampa.Noty.show('Не удалось запустить транскодинг');"
-    private const val PATCHED_REQUEST_ERROR_TOAST = "                    showTranscodeError(error);"
+    private const val PLAYER_HANDLER_START = "    function handlePlayerStart(e) {"
+    private const val PLAYER_HANDLER_END = "    function handlePlayerDestroy() {"
+    private const val PLAYER_HANDLER_MARKER =
+        "        // Lampa Android: open the player before querying audio tracks."
 
     data class Report(
         val filesFound: Int,
@@ -61,8 +48,8 @@ internal object LampacGStreamerPluginCompatibilityPatches {
     internal fun patchGStreamerPluginSource(source: String): String {
         var patched = source
 
-        patched = removeOrKeep(patched, PLAYLIST_DELETE, PLAYLIST_MARKER, "playlist torrent hash")
-        patched = removeOrKeep(patched, CURRENT_DELETE, CURRENT_MARKER, "current torrent hash")
+        patched = removeOrKeep(patched, PLAYLIST_DELETE, "playlist torrent hash")
+        patched = removeOrKeep(patched, CURRENT_DELETE, "current torrent hash")
 
         patched = replaceOrKeep(
             patched,
@@ -73,8 +60,12 @@ internal object LampacGStreamerPluginCompatibilityPatches {
 
         val playlistMetadata = PLAYLIST_SOURCE + """
                 $PLAYLIST_MARKER
-                var gstSourceIndex = /[?&]index=(\d+)/.exec(src);
-                item.lampac_gst_file_index = gstSourceIndex ? parseInt(gstSourceIndex[1], 10) : -1;
+                item.torrent_hash = item.torrent_hash || data.torrent_hash;
+                var gstSourceIndex = /[?&]index=(\\d+)/.exec(src);
+                item.lampac_gst_file_index = gstSourceIndex
+                    ? parseInt(gstSourceIndex[1], 10)
+                    : (typeof item.id === 'number' ? item.id : -1);
+                item.lampac_gst_probe = null;
                 item.lampac_gst_probe_url = account('{localhost}/gst/probe?linkencode=' + encodeURIComponent(Lampa.Base64.encode(src)));
 """.trimEnd()
         patched = insertAfterOrKeep(
@@ -85,70 +76,76 @@ internal object LampacGStreamerPluginCompatibilityPatches {
             "playlist probe metadata"
         )
 
-        val currentMetadata = CURRENT_SOURCE + """
-                $CURRENT_MARKER
-                var gstSourceIndex = /[?&]index=(\d+)/.exec(src);
-                e.data.lampac_gst_file_index = gstSourceIndex ? parseInt(gstSourceIndex[1], 10) : -1;
-                e.data.lampac_gst_probe = json.probe || null;
-                e.data.lampac_gst_probe_url = account('{localhost}/gst/probe?linkencode=' + encodeURIComponent(Lampa.Base64.encode(src)));
-""".trimEnd()
-        patched = insertAfterOrKeep(
-            patched,
-            CURRENT_SOURCE,
-            currentMetadata,
-            CURRENT_MARKER,
-            "current probe metadata"
-        )
-
-        patched = replaceOrKeep(
-            patched,
-            ORIGINAL_MODAL_CONDITION,
-            PATCHED_MODAL_CONDITION,
-            "pre-play audio modal"
-        )
-
-        if (!patched.contains(ERROR_HELPER_MARKER)) {
-            require(patched.countOccurrences(ERROR_HELPER_ANCHOR) == 1) {
-                "Не найден блок resolveMediaUrl в GStreamer/plugins/gst.js"
-            }
-            val helper = """
-                $ERROR_HELPER_MARKER
-                function showTranscodeError(error) {
-                    var detail = typeof error === 'string'
-                        ? error
-                        : error && (error.responseText || error.message || error.statusText || error.error);
-                    if (detail && typeof detail === 'string')
-                        detail = detail.replace(/\s+/g, ' ').slice(0, 220);
-                    console.error('[Lampac GStreamer] транскодирование не запущено', error);
-                    Lampa.Noty.show('Не удалось запустить транскодинг' + (detail ? ': ' + detail : ''));
-                }
-
-            """.trimIndent() + "\n" + ERROR_HELPER_ANCHOR
-            patched = patched.replace(ERROR_HELPER_ANCHOR, helper)
-        }
-
-        patched = replaceOrKeep(
-            patched,
-            ORIGINAL_BAD_RESPONSE_TOAST,
-            PATCHED_BAD_RESPONSE_TOAST,
-            "transcode response error detail"
-        )
-        patched = replaceOrKeep(
-            patched,
-            ORIGINAL_REQUEST_ERROR_TOAST,
-            PATCHED_REQUEST_ERROR_TOAST,
-            "transcode HTTP error detail"
-        )
+        patched = replacePlayerStartHandler(patched)
 
         return patched
+    }
+
+    private fun replacePlayerStartHandler(source: String): String {
+        val start = source.indexOf(PLAYER_HANDLER_START)
+        require(start >= 0) {
+            "Не найден handlePlayerStart в Modules/GStreamer/plugins/gst.js"
+        }
+        val secondStart = source.indexOf(PLAYER_HANDLER_START, start + PLAYER_HANDLER_START.length)
+        require(secondStart < 0) {
+            "В Modules/GStreamer/plugins/gst.js найдено несколько handlePlayerStart"
+        }
+        val end = source.indexOf(PLAYER_HANDLER_END, start + PLAYER_HANDLER_START.length)
+        require(end > start) {
+            "Не найден handlePlayerDestroy после handlePlayerStart"
+        }
+
+        val current = source.substring(start, end)
+        if (current.contains(PLAYER_HANDLER_MARKER)) return source
+
+        val replacement = """
+    function handlePlayerStart(e) {
+        if (!isMkvSource(e.data)) return;
+
+        var sourceUrl = String(e.data.url || '');
+        if (!sourceUrl || sourceUrl.indexOf('/gst/') !== -1 || sourceUrl.indexOf('.m3u8') !== -1)
+            return;
+
+        e.abort();
+
+        setTimeout(function () {
+            Lampa.Player.close();
+
+            var src = sourceUrl.replace(/&(preload|stat|m3u)/g, '&play');
+            var gstSourceIndex = /[?&]index=(\\d+)/.exec(src);
+            var fileIndex = gstSourceIndex
+                ? parseInt(gstSourceIndex[1], 10)
+                : (typeof e.data.id === 'number' ? e.data.id : -1);
+            var encodedSource = encodeURIComponent(Lampa.Base64.encode(src));
+
+            // Lampa Android: open the player before querying audio tracks.
+            e.data.url_orig = sourceUrl;
+            e.data.lampac_gst_file_index = fileIndex;
+            e.data.lampac_gst_probe = null;
+            e.data.lampac_gst_probe_url = account('{localhost}/gst/probe?linkencode=' + encodedSource);
+            e.data.url = account('{localhost}/gst/start.m3u8?linkencode=' + encodedSource) + '&audio=0';
+            e.data.hls_type = 'hlsjs';
+            e.data.hls_manifest_timeout = 90000;
+
+            Lampa.Player.play(e.data);
+            Lampa.Player.playlist(createPlaylist(e.data, 0));
+        }, 10);
+    }
+
+""".trimIndent() + "\n\n"
+        return source.substring(0, start) + replacement + source.substring(end)
     }
 
     private fun removeOrKeep(
         source: String,
         original: String,
-        marker: String,
         description: String
     ): String {
+        val marker = when (original) {
+            PLAYLIST_DELETE -> PLAYLIST_MARKER
+            CURRENT_DELETE -> PLAYER_HANDLER_MARKER
+            else -> error("Unknown GStreamer patch marker")
+        }
         val count = source.countOccurrences(original)
         if (count == 0) {
             require(source.contains(marker)) {
@@ -158,9 +155,6 @@ internal object LampacGStreamerPluginCompatibilityPatches {
         }
         require(count == 1) {
             "В Modules/GStreamer/plugins/gst.js найдено несколько блоков $description"
-        }
-        require(!source.contains(marker)) {
-            "В Modules/GStreamer/plugins/gst.js одновременно присутствуют старый и новый блок $description"
         }
         return source.replace(original, "")
     }
