@@ -61,7 +61,6 @@ class LampacEmbeddedConfigTest {
             "dlna",
             "tracks",
             "catalog",
-            "watch_together",
             "tmdbProxy",
             "cubProxy",
             "online",
@@ -69,6 +68,7 @@ class LampacEmbeddedConfigTest {
             "torrserver",
             "timecode"
         ).forEach { key -> assertTrue("$key should be enabled by default", plugins.getBoolean(key)) }
+        assertFalse("watch_together is a social feature and must be disabled", plugins.getBoolean("watch_together"))
     }
 
     @Test
@@ -91,10 +91,29 @@ class LampacEmbeddedConfigTest {
         assertTrue(plugins.getBoolean("dlna"))
         assertTrue(plugins.getBoolean("tracks"))
         assertTrue(plugins.getBoolean("catalog"))
-        assertTrue(plugins.getBoolean("watch_together"))
+        assertFalse(plugins.getBoolean("watch_together"))
         assertTrue(plugins.getBoolean("tmdbProxy"))
         assertTrue(plugins.getBoolean("cubProxy"))
         assertTrue(plugins.getBoolean("pirate_store"))
+        assertFalse(LampacEmbeddedConfig.ensureDefaultClientPlugins(config))
+    }
+
+    @Test
+    fun existingWatchTogetherClientPluginIsDisabledOnUpgrade() {
+        val config = JSONObject().put(
+            "LampaWeb",
+            JSONObject().put(
+                "initPlugins",
+                JSONObject().put("watch_together", true)
+            )
+        )
+
+        assertTrue(LampacEmbeddedConfig.ensureDefaultClientPlugins(config))
+        assertFalse(
+            config.getJSONObject("LampaWeb")
+                .getJSONObject("initPlugins")
+                .getBoolean("watch_together")
+        )
         assertFalse(LampacEmbeddedConfig.ensureDefaultClientPlugins(config))
     }
 
