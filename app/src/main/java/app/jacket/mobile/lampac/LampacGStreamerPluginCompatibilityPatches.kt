@@ -16,9 +16,9 @@ import java.nio.file.StandardCopyOption
 internal object LampacGStreamerPluginCompatibilityPatches {
     private const val PLAYLIST_DELETE = "                delete item.torrent_hash;"
     private const val CURRENT_DELETE = "                    delete e.data.torrent_hash;"
-    private const val ORIGINAL_AUDIO_INDEX = "            audioIndex: index || 0,"
+    private const val ORIGINAL_AUDIO_INDEX = "            audioIndex: index || 0"
     private const val PATCHED_AUDIO_INDEX =
-        "            audioIndex: typeof track.index === 'number' ? track.index : (index || 0),"
+        "            audioIndex: typeof track.index === 'number' ? track.index : (index || 0)"
     private const val PLAYLIST_SOURCE =
         "                var src = (p.url + '').replace(/&(preload|stat|m3u)/g, '&play');"
     private const val CURRENT_SOURCE =
