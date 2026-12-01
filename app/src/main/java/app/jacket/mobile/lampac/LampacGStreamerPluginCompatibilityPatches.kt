@@ -65,7 +65,7 @@ internal object LampacGStreamerPluginCompatibilityPatches {
 
         val playlistMetadata = PLAYLIST_SOURCE + """
                 $PLAYLIST_MARKER
-                var gstSourceIndex = /[?&]index=(\\d+)/.exec(src);
+                var gstSourceIndex = /[?&]index=(\d+)/.exec(src);
                 item.lampac_gst_file_index = gstSourceIndex ? parseInt(gstSourceIndex[1], 10) : -1;
                 item.lampac_gst_probe_url = account('{localhost}/gst/probe?linkencode=' + encodeURIComponent(Lampa.Base64.encode(src)));
 """.trimEnd()
@@ -79,7 +79,7 @@ internal object LampacGStreamerPluginCompatibilityPatches {
 
         val currentMetadata = CURRENT_SOURCE + """
                 $CURRENT_MARKER
-                var gstSourceIndex = /[?&]index=(\\d+)/.exec(src);
+                var gstSourceIndex = /[?&]index=(\d+)/.exec(src);
                 e.data.lampac_gst_file_index = gstSourceIndex ? parseInt(gstSourceIndex[1], 10) : -1;
                 e.data.lampac_gst_probe = json.probe || null;
                 e.data.lampac_gst_probe_url = account('{localhost}/gst/probe?linkencode=' + encodeURIComponent(Lampa.Base64.encode(src)));
