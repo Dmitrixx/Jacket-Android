@@ -136,22 +136,18 @@ fun LampaApp(onExit: () -> Unit) {
     val progress = runtime.progress
     LaunchedEffect(webReloadRequest) {
         delay(45_000)
-        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true) &&
-            !latestWebBootInterfaceRendered.value
-        ) {
-            webBootDiagnosticsVisible = true
+        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
+            // Startup diagnostics stay in the journal. A modal overlay must
+            // never appear automatically on the TV and obscure the catalogue.
+            webBootStatus = if (latestWebBootInterfaceRendered.value) {
+                "Lampa: интерфейс работает; завершается инициализация сервисов"
+            } else {
+                "Lampa: запуск задерживается; подробности находятся в журнале"
+            }
             LampacRuntimeState.appendLog(
-                "Диагностика запуска: интерфейс Lampa не был отрисован за 45 секунд. " +
-                    "Последний статус: ${latestWebBootStatus.value}"
-            )
-        } else if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
-            // Render.app() has already produced the usable screen. Keep the
-            // incomplete service initialization in the journal, but do not
-            // cover the TV interface with a blocking diagnostic dialog.
-            webBootStatus = "Lampa: интерфейс отрисован; завершается инициализация сервисов"
-            LampacRuntimeState.appendLog(
-                "Диагностика запуска: интерфейс Lampa отрисован, но финальное событие готовности не получено. " +
-                    "Блокирующее окно не показываем."
+                "Диагностика запуска: через 45 секунд финальное событие готовности не получено. " +
+                    "Интерфейс отрисован: ${latestWebBootInterfaceRendered.value}. " +
+                    "Последний статус: ${latestWebBootStatus.value}. Автоматическое окно отключено."
             )
         }
     }
