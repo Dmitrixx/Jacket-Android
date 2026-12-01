@@ -174,6 +174,13 @@ const embeddedAndroidShellCompatibility = {
                     : dataPlaylist.length
                         ? dataPlaylist
                         : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
+            // A deferred provider URL is a JavaScript callback, not a serializable
+            // stream address. Keep the entire episode queue in Lampa's own player.
+            if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
+                launchInner();
+                if (data.launch_player) delete data.launch_player;
+                return;
+            }
             const sourceUsesResolvedUrls = sourcePlaylist === dataPlaylist;
             const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
             const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
@@ -271,6 +278,13 @@ const embeddedAndroidShellCompatibility = {
                 : dataPlaylist.length
                     ? dataPlaylist
                     : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
+        // Function-valued URLs are resolved by Lampa only when the user selects
+        // an episode. They cannot be handed to Android as a static media queue.
+        if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
+            launchInner();
+            if (data.launch_player) delete data.launch_player;
+            return;
+        }
         const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
         const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
             if (!item || typeof item.url !== 'string') return null;
