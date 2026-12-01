@@ -14,6 +14,7 @@ class LampacGStreamerConfigTest {
         assertTrue(settings.subtitles)
         assertTrue(settings.useGpu)
         assertTrue(settings.hardwareAcceleration)
+        assertTrue(settings.transcodeAvi)
         assertFalse(settings.hdrToSdr)
         assertEquals(6, settings.segmentSeconds)
         assertEquals(1, settings.segmentPast)
@@ -63,11 +64,12 @@ class LampacGStreamerConfigTest {
     @Test
     fun preservesExplicitDisabledAndCustomValues() {
         val initial = """
-            {"gst":{"enable":false,"subtitles":false,"segment_seconds":9,"video_bitrate":7000}}
+            {"gst":{"enable":false,"subtitles":false,"transcodeAVI":false,"segment_seconds":9,"video_bitrate":7000}}
         """.trimIndent()
         val settings = LampacGStreamerConfig.read(initial)
         assertFalse(settings.enable)
         assertFalse(settings.subtitles)
+        assertFalse(settings.transcodeAvi)
         assertEquals(9, settings.segmentSeconds)
         assertEquals(7_000, settings.videoBitrate)
     }
