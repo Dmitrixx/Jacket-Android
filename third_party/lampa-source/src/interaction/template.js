@@ -36,11 +36,6 @@ import player_footer_card from '../templates/player/footer/card'
 import selectbox from '../templates/selectbox/box'
 import selectbox_item from '../templates/selectbox/item'
 import selectbox_icon from '../templates/selectbox/icon'
-import selectbox_friend from '../templates/selectbox/friend'
-import friend_profile from '../templates/friend/profile'
-import friend_feed from '../templates/friend/feed'
-import friend_recommend from '../templates/friend/recommend'
-import friend_recommend_item from '../templates/friend/recommend_item'
 import info from '../templates/info_old'
 import filter from '../templates/filter'
 import more from '../templates/more'
@@ -100,7 +95,6 @@ import list_empty from '../templates/list_empty'
 import screensaver from "../templates/screensaver";
 import plugins_catalog from "../templates/plugins_catalog";
 import broadcast from "../templates/broadcast";
-import lang_choice from '../templates/lang'
 import extensions from '../templates/extensions/main'
 import extensions_block from '../templates/extensions/block'
 import extensions_item from '../templates/extensions/item'
@@ -124,9 +118,6 @@ import head_backward from '../templates/head_backward'
 import account_add_device from '../templates/account/add_device_old'
 import account_add_device_new from '../templates/account/add_device'
 import account_device_code from '../templates/account/device_code'
-import feed_item from '../templates/feed/item'
-import feed_head from '../templates/feed/head'
-import feed_episode from '../templates/feed/episode'
 import register from '../templates/register'
 import speedtest from '../templates/speedtest'
 import ad_video_block from '../templates/ad/video'
@@ -234,7 +225,6 @@ let templates = {
     screensaver,
     plugins_catalog,
     broadcast,
-    lang_choice,
     extensions,
     extensions_block,
     extensions_item,
@@ -251,11 +241,6 @@ let templates = {
     cub_premium,
     cub_premium_modal,
     selectbox_icon,
-    selectbox_friend,
-    friend_profile,
-    friend_feed,
-    friend_recommend,
-    friend_recommend_item,
     explorer,
     explorer_button_back,
     https,
@@ -264,9 +249,6 @@ let templates = {
     account_add_device,
     account_add_device_new,
     account_device_code,
-    feed_item,
-    feed_head,
-    feed_episode,
     register,
     speedtest,
     season_episode,
