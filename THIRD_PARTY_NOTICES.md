@@ -3,7 +3,7 @@
 ## Lampa
 
 - Source: https://github.com/yumata/lampa-source
-- Pinned commit: e583e42238587b2b85afa9f386e9b41adfc16f35
+- Pinned commit: d5e729f76a37d440aabb2964300da93c3fc67336
 - Complete source: third_party/lampa-source/
 - Licence: upstream LICENSE (GPL-2.0).
 
@@ -12,12 +12,12 @@ The Android build compiles the upstream Lampa web client and adds only a loopbac
 ## Lampac NextGen
 
 - Source: https://github.com/lampac-nextgen/lampac
-- Pinned release: 1.90.2
-- Release source commit: 7941d27e02d1ddcab242baaae92577fbd6140521
-- Complete source: third_party/lampac-source/
+- Compatibility source snapshot: release 1.90.2, commit 7941d27e02d1ddcab242baaae92577fbd6140521
+- Source snapshot: third_party/lampac-source/
+- Runtime release: latest stable official GitHub release, resolved at fresh install and update time (1.91.1 as of 2026-12-01).
 - Licence: AGPL-3.0-only; see the upstream LICENSE.
 
-The installed server comes from the official full lampac-nextgen.zip release asset and is SHA-256 verified before extraction. The installer does not filter module directories.
+The installed server comes from the official full lampac-nextgen.zip release asset. GitHub release metadata supplies the version, asset size and SHA-256; the archive is verified before extraction. The installer does not filter module directories.
 
 ## PRoot
 
