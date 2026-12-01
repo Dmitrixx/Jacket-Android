@@ -373,7 +373,7 @@ function start(data){
         code.includes("entry.sourceIndex === sourceCurrentIndex") &&
         code.includes("externalData.currentIndex = selectedIndex") &&
         code.includes("playlistDeferred: true") &&
-        code.includes("AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))");
+        code.includes("playlist: []");
 
       // Preserve upstream Lampa fallback: selecting "Встроенный" must
       // always run the original HTML5 player and its native episode controls.
