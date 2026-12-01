@@ -22,6 +22,7 @@ class LampacEmbeddedConfigTest {
         assertEquals(listOf("--no-sandbox"), config.getJSONObject("chromium").getJSONArray("Args").toStrings())
         assertTrue(config.getJSONObject("openstat").getBoolean("enable"))
         assertTrue(config.getJSONObject("gst").getBoolean("enable"))
+        assertTrue(config.getJSONObject("gst").getBoolean("transcodeAVI"))
         val torrServer = config.getJSONObject("TorrServer")
         assertEquals("MatriX.135", torrServer.getString("releases"))
         assertEquals("ts", torrServer.getString("defaultPasswd"))
@@ -154,10 +155,20 @@ class LampacEmbeddedConfigTest {
         val config = JSONObject()
         assertTrue(LampacEmbeddedConfig.ensureGStreamerDefaults(config))
         assertTrue(config.getJSONObject("gst").getBoolean("enable"))
+        assertTrue(config.getJSONObject("gst").getBoolean("transcodeAVI"))
 
-        val disabled = JSONObject().put("gst", JSONObject().put("enable", false))
+        val legacy = JSONObject().put("gst", JSONObject().put("enable", true))
+        assertTrue(LampacEmbeddedConfig.ensureGStreamerDefaults(legacy))
+        assertTrue(legacy.getJSONObject("gst").getBoolean("transcodeAVI"))
+        assertFalse(LampacEmbeddedConfig.ensureGStreamerDefaults(legacy))
+
+        val disabled = JSONObject().put(
+            "gst",
+            JSONObject().put("enable", false).put("transcodeAVI", false)
+        )
         assertFalse(LampacEmbeddedConfig.ensureGStreamerDefaults(disabled))
         assertFalse(disabled.getJSONObject("gst").getBoolean("enable"))
+        assertFalse(disabled.getJSONObject("gst").getBoolean("transcodeAVI"))
     }
 
     @Test
