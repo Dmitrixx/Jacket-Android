@@ -161,17 +161,17 @@ const embeddedAndroidShellCompatibility = {
                     String(item.episode) === String(data.episode) &&
                     String(item.season || '') === String(data.season || '');
             };
-            const dataHasCurrent = dataPlaylist.length > 1 &&
-                dataPlaylist.some(matchesCurrentEpisode);
+            const dataHasCurrent = dataPlaylist.some(matchesCurrentEpisode);
             const playerHasCurrent = Array.isArray(playerPlaylist) &&
                 playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
-            const sourcePlaylist = dataHasCurrent
+            // Never append the current episode to an unrelated, stale playlist.
+            const sourcePlaylist = dataPlaylist.length > 1 && dataHasCurrent
                 ? dataPlaylist
                 : playerHasCurrent
                     ? playerPlaylist
-                    : dataPlaylist.length
+                    : dataHasCurrent
                         ? dataPlaylist
-                        : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
+                        : [];
 
             // Function-valued URLs are resolved by Lampa only when an episode
             // is selected. Keep these queues in the built-in player.
@@ -265,17 +265,17 @@ const embeddedAndroidShellCompatibility = {
                 String(item.episode) === String(data.episode) &&
                 String(item.season || '') === String(data.season || '');
         };
-        const dataHasCurrent = dataPlaylist.length > 1 &&
-            dataPlaylist.some(matchesCurrentEpisode);
+        const dataHasCurrent = dataPlaylist.some(matchesCurrentEpisode);
         const playerHasCurrent = Array.isArray(playerPlaylist) &&
             playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
-        const sourcePlaylist = dataHasCurrent
+        // Never append the current episode to an unrelated, stale playlist.
+        const sourcePlaylist = dataPlaylist.length > 1 && dataHasCurrent
             ? dataPlaylist
             : playerHasCurrent
                 ? playerPlaylist
-                : dataPlaylist.length
+                : dataHasCurrent
                     ? dataPlaylist
-                    : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
+                    : [];
 
         // A provider may defer resolving an episode URL until it is selected.
         // JavaScript callbacks cannot be serialized to an Android player queue.
