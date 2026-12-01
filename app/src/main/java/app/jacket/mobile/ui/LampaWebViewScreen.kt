@@ -151,7 +151,9 @@ fun LampaWebViewScreen(
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.setSupportMultipleWindows(false)
             settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.userAgentString = settings.userAgentString + " Lampa-Android/1"
+            // Match the official Lampa Android client marker so Platform.init() enables
+            // the upstream Android player settings and native Android.openPlayer() path.
+            settings.userAgentString = settings.userAgentString + " lampa_client Lampa-Android/1"
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             isFocusable = true
