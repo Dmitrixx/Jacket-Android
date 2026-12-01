@@ -24,7 +24,7 @@ class LampacGStreamerPluginCompatibilityPatchesTest {
 |                Lampa.Player.close();
 |                Lampa.Loading.start(function () { }, 'Получение списка аудиодорожек...');
 |                var src = e.data.url.replace(/&(preload|stat|m3u)/g, '&play');
-|                delete e.data.torrent_hash;
+|                    delete e.data.torrent_hash;
 |                Lampa.Select.show({ items: [] });
 |            }, 10);
 |        }
