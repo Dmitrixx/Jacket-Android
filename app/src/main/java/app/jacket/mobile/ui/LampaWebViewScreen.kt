@@ -180,7 +180,8 @@ fun LampaWebViewScreen(
                                 Toast.LENGTH_LONG
                             ).show()
                         }
-                    }
+                    },
+                    webView = this
                 ),
                 "AndroidJS"
             )
@@ -543,8 +544,9 @@ private class LampaAndroidBridge(
     private val onOpenAdBlockSettings: () -> Unit,
     private val onOpenByeDpi: () -> Unit,
     private val onPlayerOpenChanged: (Boolean) -> Unit,
-    private val onLaunchExternalPlayer: (Intent, String) -> Unit
-) {
+    private val onLaunchExternalPlayer: (Intent, String) -> Unit,
+    webView: WebView
+) : LampaNativeHttpBridge(webView) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
