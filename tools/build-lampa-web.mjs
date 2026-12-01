@@ -325,7 +325,7 @@ await writeFile(
     commit: sourceCommit,
     sourceCommit,
     buildId,
-    appVersion: "3.4.7"
+    appVersion: "3.4.9"
   }, null, 2),
   "utf8"
 );
