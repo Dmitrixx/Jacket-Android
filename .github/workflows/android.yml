@@ -99,7 +99,7 @@ jobs:
       # Publish the standalone Lampa web bundle separately from the APK.
       # Android can update these assets without reinstalling the application.
       - name: Publish Lampa web update bundle
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32') && github.event_name != 'pull_request'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -112,30 +112,36 @@ jobs:
           source_commit="$(jq -r '.sourceCommit // .commit' app/src/main/assets/lampa/build-info.json)"
           bundle_id="$(jq -r '.buildId' app/src/main/assets/lampa/build-info.json)"
           app_version="$(jq -r '.appVersion' app/src/main/assets/lampa/build-info.json)"
+          update_channel="$(jq -r '.channel' app/src/main/assets/lampa/build-info.json)"
           zip_bytes="$(stat -c '%s' "$bundle")"
+          if [[ "$update_channel" != "main" && "$update_channel" != "main32" ]]; then
+            echo "Generated Lampa update channel is missing or invalid" >&2
+            exit 1
+          fi
           if [[ ! "$bundle_id" =~ ^[0-9a-f]{40}$ ]]; then
             echo "Generated Lampa web bundle identity is missing or invalid" >&2
             exit 1
           fi
           zip_sha256="$(sha256sum "$bundle" | awk '{print $1}')"
           jq -n \
+            --arg channel "$update_channel" \
             --arg buildId "$bundle_id" \
             --arg sourceCommit "$source_commit" \
             --arg versionName "$app_version" \
             --arg assetName "lampa-web-update.zip" \
             --arg sha256 "$zip_sha256" \
             --argjson sizeBytes "$zip_bytes" \
-            '{schemaVersion:1, buildId:$buildId, sourceCommit:$sourceCommit, versionName:$versionName, assetName:$assetName, sha256:$sha256, sizeBytes:$sizeBytes}' \
+            '{schemaVersion:1, channel:$channel, buildId:$buildId, sourceCommit:$sourceCommit, versionName:$versionName, assetName:$assetName, sha256:$sha256, sizeBytes:$sizeBytes}' \
             > "$manifest"
-          tag="lampa-web-${GITHUB_SHA:0:12}"
+          tag="lampa-web-${update_channel}-${GITHUB_SHA:0:12}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" "$bundle" "$manifest" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" "$bundle" "$manifest" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "Lampa web bundle ${GITHUB_SHA:0:12}" \
-              --notes "Standalone Lampa web assets for in-app updates. App source revision: $GITHUB_SHA. Upstream Lampa source revision: $source_commit."
+              --title "Lampa web bundle $update_channel ${GITHUB_SHA:0:12}" \
+              --notes "Standalone Lampa web assets for the $update_channel app channel. App source revision: $GITHUB_SHA. Upstream Lampa source revision: $source_commit."
           fi
 
       - name: Prepare universal APK and checksum

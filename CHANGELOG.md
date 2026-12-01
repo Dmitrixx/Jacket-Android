@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.73 — Isolate Lampa web updates by APK branch
+
+- Publish separate standalone Lampa web bundles for the `main` and `main32` app channels.
+- Select only web-update releases matching the channel embedded in the installed APK; no more cross-branch web bundle replacement.
+- On upgrade, ignore and roll back an already-installed web bundle from the other channel, restoring the APK's compatible bundled Lampa assets.
+- Preserve Lampac configuration, provider credentials, saved plugins and player/torrent behavior.
+
 ## 3.0.72 — Remove remaining friends dependency from Lampa card options
 
 - Remove the final card-options import and action that referenced the deleted CUB friends subsystem.

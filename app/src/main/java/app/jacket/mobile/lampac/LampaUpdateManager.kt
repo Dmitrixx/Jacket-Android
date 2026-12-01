@@ -22,6 +22,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 data class LampaWebUpdateInfo(
+    val channel: String,
     val buildId: String,
     val sourceCommit: String,
     val versionName: String,
@@ -95,6 +96,13 @@ class LampaUpdateManager(context: Context) {
         )
     }
 
+    private fun bundledLampaUpdateChannel(): String = runCatching {
+        val json = JSONObject(
+            appContext.assets.open("lampa/build-info.json").bufferedReader().use { it.readText() }
+        )
+        json.optString("channel").takeIf { it == "main" || it == "main32" }
+    }.getOrNull() ?: "main32"
+
     private fun readLocalLampaBuild(): String {
         val installed = LampaWebAssetUpdater.activeDirectory(appContext)
         val info = if (installed != null) File(installed, "build-info.json") else null
@@ -108,13 +116,18 @@ class LampaUpdateManager(context: Context) {
     }
 
     private fun findLatestLampaWebBuild(localBuild: String): LampaWebUpdateInfo? {
+        val channel = bundledLampaUpdateChannel()
+        val channelPrefix = "lampa-web-${channel}-"
+        val legacyMainTag = Regex("lampa-web-[0-9a-f]{12}")
         val url = "https://api.github.com/repos/$APP_REPOSITORY/releases?per_page=100"
         val releases = JSONArray(readText(url, API_HOSTS, 2 * 1024 * 1024, apiHeaders))
         var latest: JSONObject? = null
         for (index in 0 until releases.length()) {
             val release = releases.optJSONObject(index) ?: continue
             val tag = release.optString("tag_name")
-            if (!tag.startsWith(LAMPA_WEB_TAG_PREFIX) ||
+            val channelMatch = tag.startsWith(channelPrefix) ||
+                (channel == "main" && legacyMainTag.matches(tag))
+            if (!channelMatch ||
                 release.optBoolean("draft") ||
                 release.optBoolean("prerelease")
             ) continue
@@ -138,6 +151,14 @@ class LampaUpdateManager(context: Context) {
         val manifestUrl = validatedAssetUrl(manifest.optString("browser_download_url"))
         val json = JSONObject(readText(manifestUrl, RELEASE_ASSET_HOSTS, 128 * 1024))
         require(json.optInt("schemaVersion") == 1) { "Неизвестная версия манифеста Lampa" }
+
+        val manifestChannel = json.optString("channel")
+        val isLegacyMainManifest = channel == "main" &&
+            manifestChannel.isBlank() &&
+            legacyMainTag.matches(release.optString("tag_name"))
+        require(manifestChannel == channel || isLegacyMainManifest) {
+            "Обновление Lampa относится к другому каналу приложения"
+        }
 
         val buildId = json.optString("buildId")
         val sourceCommit = json.optString("sourceCommit")
@@ -171,6 +192,7 @@ class LampaUpdateManager(context: Context) {
         }
 
         return LampaWebUpdateInfo(
+            channel = channel,
             buildId = buildId,
             sourceCommit = sourceCommit,
             versionName = versionName,
@@ -324,7 +346,6 @@ class LampaUpdateManager(context: Context) {
     private companion object {
         const val APP_REPOSITORY = "Dmitrixx/Jacket-Android"
         const val LAMPAC_REPOSITORY = "lampac-nextgen/lampac"
-        const val LAMPA_WEB_TAG_PREFIX = "lampa-web-"
         const val LAMPA_WEB_ASSET = "lampa-web-update.zip"
         const val LAMPA_MANIFEST_ASSET = "lampa-web-update.json"
         const val LAMPAC_ARCHIVE_ASSET = "lampac-nextgen.zip"
@@ -353,17 +374,33 @@ internal object LampaWebAssetUpdater {
         val root = File(context.filesDir, "lampa-web")
         val current = File(root, "current")
         val previous = File(root, "previous")
+        val bundledChannel = runCatching {
+            val info = JSONObject(
+                context.assets.open("lampa/build-info.json").bufferedReader().use { it.readText() }
+            )
+            info.optString("channel").takeIf { it == "main" || it == "main32" }
+        }.getOrNull()
 
         fun isComplete(directory: File): Boolean =
             directory.isDirectory &&
                 listOf("index.html", "app.js", "css/app.css", "plugins/modification.js", "build-info.json")
                     .all { File(directory, it).isFile }
 
-        if (isComplete(current)) return current
+        fun matchesBundledChannel(directory: File): Boolean {
+            if (bundledChannel == null) return true // compatibility with APKs predating channel metadata
+            val channel = runCatching {
+                JSONObject(File(directory, "build-info.json").readText(Charsets.UTF_8))
+                    .optString("channel")
+            }.getOrNull()
+            return channel == bundledChannel
+        }
 
-        // Recover a crash between renaming current -> previous and stage -> current.
+        if (isComplete(current) && matchesBundledChannel(current)) return current
+
+        // Never let a standalone web update from main override a main32 APK (or vice versa).
+        // Discard an incompatible active bundle and use a compatible previous bundle or APK assets.
         current.deleteRecursively()
-        if (isComplete(previous)) {
+        if (isComplete(previous) && matchesBundledChannel(previous)) {
             if (previous.renameTo(current)) return current
             return previous
         }
@@ -560,6 +597,9 @@ internal object LampaWebAssetUpdater {
         val buildInfo = JSONObject(File(root, "build-info.json").readText(Charsets.UTF_8))
         require(buildInfo.optString("buildId") == update.buildId) {
             "Идентификатор распакованной сборки Lampa не совпадает с манифестом"
+        }
+        require(buildInfo.optString("channel") == update.channel) {
+            "Распакованная сборка Lampa относится к другому каналу приложения"
         }
     }
 

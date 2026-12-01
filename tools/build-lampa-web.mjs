@@ -19,6 +19,12 @@ const postcss = require("postcss");
 
 const outputRoot = path.join(repoRoot, "app", "src", "main", "assets", "lampa");
 const publicRoot = path.join(sourceRoot, "public");
+// Keep standalone web updates isolated between the main and main32 APK lines.
+const updateChannel = process.env.LAMPA_UPDATE_CHANNEL ||
+  (process.env.GITHUB_REF_NAME === "main" ? "main" : "main32");
+if (updateChannel !== "main" && updateChannel !== "main32") {
+  throw new Error("Unsupported Lampa update channel: " + updateChannel);
+}
 
 for (const required of [
   path.join(sourceRoot, "LICENSE"),
@@ -325,6 +331,7 @@ await writeFile(
     commit: sourceCommit,
     sourceCommit,
     buildId,
+    channel: updateChannel,
     appVersion: "3.4.9"
   }, null, 2),
   "utf8"
