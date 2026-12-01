@@ -40,6 +40,31 @@ class ExternalMediaProxyTest {
             routeExternalMediaUrl(dashProxy, 50123)
         )
 
+        val gstStart = "http://127.0.0.1:9118/gst/start.m3u8?linkencode=abc&audio=0"
+        assertEquals(
+            "http://127.0.0.1:50123/gst/start.m3u8?linkencode=abc&audio=0",
+            routeExternalMediaUrl(gstStart, 50123)
+        )
+        val gstMaster = "http://127.0.0.1:9118/gst/123456/master.m3u8?audio=0"
+        assertEquals(
+            "http://127.0.0.1:50123/gst/123456/master.m3u8?audio=0",
+            routeExternalMediaUrl(gstMaster, 50123)
+        )
+        val gstSegment = "http://127.0.0.1:9118/gst/123456/seg/7.m4s?audio=0"
+        assertEquals(
+            "http://127.0.0.1:50123/gst/123456/seg/7.m4s?audio=0",
+            routeExternalMediaUrl(gstSegment, 50123)
+        )
+        val gstSubs = "http://127.0.0.1:9118/gst/123456/subs/2/5.vtt"
+        assertEquals(
+            "http://127.0.0.1:50123/gst/123456/subs/2/5.vtt",
+            routeExternalMediaUrl(gstSubs, 50123)
+        )
+        val gstProbe = "http://127.0.0.1:9118/gst/probe?linkencode=abc"
+        assertEquals(gstProbe, routeExternalMediaUrl(gstProbe, 50123))
+        val gstControl = "http://127.0.0.1:9118/gst/add?link=abc"
+        assertEquals(gstControl, routeExternalMediaUrl(gstControl, 50123))
+
         val localSettings = "http://127.0.0.1:9118/ts/settings"
         assertEquals(localSettings, routeExternalMediaUrl(localSettings, 50123))
         val localImageProxy = "http://127.0.0.1:9118/proxyimg/poster.jpg"
