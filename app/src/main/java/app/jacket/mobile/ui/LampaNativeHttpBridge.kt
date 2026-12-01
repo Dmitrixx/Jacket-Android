@@ -1,7 +1,6 @@
 package app.jacket.mobile.ui
 
 import android.util.Base64
-import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -31,13 +30,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * existing AndroidJS interface expose these methods without changing its
  * player/navigation API.
  */
-internal open class LampaNativeHttpBridge(
+internal class LampaNativeHttpBridge(
     private val webView: WebView
 ) {
     private val responses = ConcurrentHashMap<String, String>()
     private val defaultUserAgent = runCatching { webView.settings.userAgentString }.getOrNull()
 
-    @JavascriptInterface
     fun httpReq(requestJson: String, returnId: Int) {
         val request = runCatching { JSONObject(requestJson) }.getOrElse { error ->
             completeRequest(
@@ -70,10 +68,8 @@ internal open class LampaNativeHttpBridge(
         }
     }
 
-    @JavascriptInterface
     fun getResp(requestId: String): String = responses.remove(requestId).orEmpty()
 
-    @JavascriptInterface
     fun supportsHttpBodyEncoding(encoding: String): Boolean =
         encoding.equals("base64", ignoreCase = true)
 
