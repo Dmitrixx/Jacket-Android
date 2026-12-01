@@ -35,6 +35,7 @@ internal open class LampaNativeHttpBridge(
     private val webView: WebView
 ) {
     private val responses = ConcurrentHashMap<String, String>()
+    private val defaultUserAgent = runCatching { webView.settings.userAgentString }.getOrNull()
 
     @JavascriptInterface
     fun httpReq(requestJson: String, returnId: Int) {
@@ -133,7 +134,7 @@ internal open class LampaNativeHttpBridge(
         }
 
         if (headerBuilder.build()["User-Agent"].isNullOrBlank()) {
-            val userAgent = runCatching { webView.settings.userAgentString }.getOrNull()
+            val userAgent = defaultUserAgent
             if (!userAgent.isNullOrBlank()) {
                 runCatching { headerBuilder.set("User-Agent", userAgent) }
             }
@@ -273,7 +274,7 @@ internal open class LampaNativeHttpBridge(
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            if (total > MAX_RESPONSE_BYTES) return null
+            if (total.toLong() > MAX_RESPONSE_BYTES) return null
             output.write(buffer, 0, count)
         }
         return output.toByteArray()
@@ -292,7 +293,7 @@ internal open class LampaNativeHttpBridge(
     private fun completeRequest(returnId: Int, response: String, state: String) {
         responses[returnId.toString()] = response
         if (responses.size > MAX_PENDING_RESPONSES) {
-            val oldestKey = responses.keys().firstOrNull()
+            val oldestKey = responses.keys.firstOrNull()
             if (oldestKey != null && oldestKey != returnId.toString()) {
                 responses.remove(oldestKey)
             }
