@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.69 — Russian-only Lampa; remove social and feed modules
+
+- Keep only the Russian Lampa dictionary in both source and public language assets; remove every other locale and the language metadata catalog.
+- Force the interface and TMDB language to `ru` at startup, disable language selection and remove the language-picker UI.
+- Remove the CUB friends subsystem: friend list and profile component, friend activity feed, friend recommendations, friend selectors, related templates, styles, icons and translation keys.
+- Remove the general discovery-feed screen, menu route, feed templates, styles and translations.
+- Keep the ordinary Lampa account, bookmarks, viewing history, player, torrent, IPTV and extension functionality; the Lampac module manager is unchanged.
+
 ## 3.0.68 — Lampa 3.4.9 and TV-first Lampac controls
 
 - Synchronize the embedded Lampa source to upstream commit `d5e729f76a37d440aabb2964300da93c3fc67336` (upstream app version 3.4.9, CSS 3.4.8).
