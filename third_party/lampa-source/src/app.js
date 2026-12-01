@@ -494,6 +494,21 @@ function developerApp(proceed){
 }
 
 /**
+ * Ошибка вспомогательного сервиса не должна останавливать основной запуск Lampa.
+ * Фиксируем ошибку в консоли, продолжаем инициализацию остальных сервисов.
+ */
+function initOptionalService(name, service){
+    try{
+        service.init()
+        LoadingProgress.status(name + ' init')
+    }
+    catch(error){
+        console.error('Lampa service init failed:', name, error && error.stack ? error.stack : error)
+        LoadingProgress.status(name + ' init failed; continuing')
+    }
+}
+
+/**
  * Старт приложения
  */
 function startApp(){
@@ -679,47 +694,33 @@ function startApp(){
 
     // Инициализируем остальные сервисы
 
-    ServiceDeveloper.init()
-    LoadingProgress.status('ServiceDeveloper init')
+    initOptionalService('ServiceDeveloper', ServiceDeveloper)
 
-    ServiceTorserver.init()
-    LoadingProgress.status('ServiceTorserver init')
+    initOptionalService('ServiceTorserver', ServiceTorserver)
 
-    ServiceWatched.init()
-    LoadingProgress.status('ServiceWatched init')
+    initOptionalService('ServiceWatched', ServiceWatched)
 
-    ServiceSettings.init()
-    LoadingProgress.status('ServiceSettings init')
+    initOptionalService('ServiceSettings', ServiceSettings)
 
-    ServiceMetric.init()
-    LoadingProgress.status('ServiceMetric init')
+    initOptionalService('ServiceMetric', ServiceMetric)
 
-    ServiceRemoteFavorites.init()
-    LoadingProgress.status('ServiceRemoteFavorites init')
+    initOptionalService('ServiceRemoteFavorites', ServiceRemoteFavorites)
 
-    ServiceKinopoisk.init()
-    LoadingProgress.status('ServiceKinopoisk init')
+    initOptionalService('ServiceKinopoisk', ServiceKinopoisk)
 
-    ServiceDMCA.init()
-    LoadingProgress.status('ServiceDMCA init')
+    initOptionalService('ServiceDMCA', ServiceDMCA)
 
-    ServiceFPS.init()
-    LoadingProgress.status('ServiceFPS init')
+    initOptionalService('ServiceFPS', ServiceFPS)
 
-    ServiceEvents.init()
-    LoadingProgress.status('ServiceEvents init')
+    initOptionalService('ServiceEvents', ServiceEvents)
 
-    ServiceLibs.init()
-    LoadingProgress.status('ServiceLibs init')
+    initOptionalService('ServiceLibs', ServiceLibs)
 
-    ServiceLGBT.init()
-    LoadingProgress.status('ServiceLGBT init')
+    initOptionalService('ServiceLGBT', ServiceLGBT)
 
-    ServiceChildren.init()
-    LoadingProgress.status('ServiceChildren init')
+    initOptionalService('ServiceChildren', ServiceChildren)
 
-    ServiceRemoteConfiguration.init()
-    LoadingProgress.status('ServiceRemoteConfiguration init')
+    initOptionalService('ServiceRemoteConfiguration', ServiceRemoteConfiguration)
 
     // Обновляем слои
 
