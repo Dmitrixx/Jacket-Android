@@ -1,66 +1,23 @@
-import Storage from './storage/storage'
-import Arrays from '../utils/arrays'
 import Manifest from './manifest'
 import Utils from '../utils/utils'
-
-import meta from '../lang/meta'
 import ru from '../lang/ru'
-import en from '../lang/en'
 
-let langs = {}
-let keys  = {}
+// Russian is the only supported locale in this Android build.
+// Keep the public Lampa translation API stable for existing modules.
+const langs = { ru }
+const keys = { ru: 'Русский' }
 
-const startup = {
-    uk: ['Підготовка', 'Завантаження мов'],
-    be: ['Падрыхтоўка', 'Загрузка моў'],
-    zh: ['准备', '加载语言'],
-    pt: ['Preparação', 'Carregando idiomas'],
-    bg: ['Подготовка', 'Зареждане на езици'],
-    he: ['הכנה', 'טעינת שפות'],
-    cs: ['Příprava', 'Načítání jazyků'],
-    ro: ['Inițializare', 'Încărcare limbi'],
-    fr: ['Préparation', 'Chargement des langues'],
-    pl: ['Przygotowanie', 'Ładowanie języków'],
-    lt: ['Pasiruošimas', 'Kalbų įkėlimas'],
-    es: ['Preparación', 'Cargando idiomas']
-}
-
-let lang_default = 'ru'
-
-Object.defineProperty(langs, 'ru', { get: ()=> ru })
-Object.defineProperty(langs, 'en', { get: ()=> en })
-
-for(let code in meta.languages){
-    keys[code] = meta.languages[code].name
-
-    if(!langs[code]) langs[code] = {}
-
-    langs[code].lang_choice_title    = meta.languages[code].lang_choice_title
-    langs[code].lang_choice_subtitle = meta.languages[code].lang_choice_subtitle
-}
-
-/**
- * Перевести
- * @param {string} name 
- * @param {string} custom_code - ru/en/uk...
- * @returns 
- */
-function translate(name, custom_code){
+function translate(name){
     name = name + ''
 
-    let code = custom_code || Storage.get('language','ru')
-    let result = ''
-
-    if(!langs[code]) code = lang_default
-
+    let result
     if(name.indexOf('#{') >= 0){
-        result = name.replace(/#{([a-z_0-9-]+)}/g, function(e,s){
-            return langs[code][s] || langs[lang_default][s] || s
+        result = name.replace(/#{([a-z_0-9-]+)}/g, function(match, key){
+            return langs.ru[key] || key
         })
     }
     else{
-        let step = name === 'loading_progress_step_0' ? 0 : name === 'loading_progress_step_1' ? 1 : null
-        result = langs[code][name] || (step !== null ? startup[code]?.[step] : null) || langs[lang_default][name] || name
+        result = langs.ru[name] || name
     }
 
     result = result.replace(/{site}/g, Manifest.cub_site)
@@ -69,54 +26,32 @@ function translate(name, custom_code){
     return result
 }
 
-/**
- * Добавить переводы
- * @param {{key_name:{en:string,ru:string}}} data 
- */
+/** Add only Russian strings supplied by an extension. */
 function add(data){
+    if(!data || typeof data !== 'object') return
     for(let name in data){
-        for(let code in data[name]){
-            if(langs[code]){
-                langs[code][name] = data[name][code]
-            }
+        const translations = data[name]
+        if(translations && typeof translations.ru === 'string'){
+            langs.ru[name] = translations.ru
         }
     }
 }
 
-/**
- * Добавить перевод для кода
- * @param {string} code 
- * @param {{key1:string,key2:string}} data 
- */
+/** Preserve the upstream method but ignore non-Russian language packs. */
 function AddTranslation(code, data){
-    if(!langs[code]) langs[code] = {}
-
-    for(let name in data){
-        langs[code][name] = data[name]
-    }
+    if(code !== 'ru' || !data || typeof data !== 'object') return
+    Object.assign(langs.ru, data)
 }
 
-/**
- * Добавить коды
- * @param {{code_name:string}} new_codes 
- */
-function addCodes(new_codes){
-    for(let i in new_codes){
-        keys[i]  = new_codes[i]
-        langs[i] = {}
-    }
-}
+/** Dynamic language registration is intentionally disabled. */
+function addCodes(){}
 
-/**
- * Получить список кодов
- * @returns {{ru:string,en:string}}
- */
 function codes(){
-    return Arrays.clone(keys)
+    return { ru: 'Русский' }
 }
 
 function selected(check_codes){
-    return check_codes.indexOf(Storage.get('language','ru')) >= 0 ? true : false
+    return Array.isArray(check_codes) && check_codes.indexOf('ru') >= 0
 }
 
 export default {
