@@ -333,8 +333,8 @@ await writeFile(
 const appJs = await readFile(path.join(outputRoot, "app.js"));
 const css = await readFile(path.join(outputRoot, "css", "app.css"));
 const builtAppJs = appJs.toString("utf8");
-if (!builtAppJs.includes("lampa-android")) {
-  throw new Error("The embedded Android shell compatibility patch is missing from the Lampa bundle");
+if (!builtAppJs.includes("AndroidJS.openExternalPlayer")) {
+  throw new Error("The upstream Android player handoff is missing from the Lampa bundle");
 }
 if (!builtAppJs.includes("openExternalPlayer")) {
   throw new Error("The external Android player integration is missing from the Lampa bundle");
