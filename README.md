@@ -1,10 +1,10 @@
 # Lampa for Android
 
-A personal Android and Android TV shell for the complete upstream Lampa web application and the full Lampac NextGen server.
+A personal Android and Android TV shell for an upstream-based, Russian-only Lampa client and the full Lampac NextGen server.
 
 ## Included
 
-- Complete upstream Lampa source pinned in third_party/lampa-source.
+- Upstream Lampa source pinned in third_party/lampa-source, trimmed to the Russian locale and without CUB friends/profiles, friend feeds, or the discovery feed.
 - Complete Lampac NextGen source pinned in third_party/lampac-source.
 - Complete upstream Lampa playback and player settings. The `Android` option uses the native Android player bridge and playlist-aware external-player integrations; the `Встроенный` option keeps playback in Lampa's original HTML5 player.
 - Official full Lampac release archive, checksum-verified and extracted without filtering module files.
@@ -12,7 +12,7 @@ A personal Android and Android TV shell for the complete upstream Lampa web appl
 - Installer removes the OCI download-layer cache after Debian is installed and omits unused development-header packages; all Lampac modules and runtime dependencies are retained.
 - User-started local server on 127.0.0.1:9118.
 - Loopback-only external-media compatibility proxy for Lampac online VOD (`/proxy/`, `/proxy-dash/`) and TorrServer/GStreamer (`/ts/stream`, `/ts/gst`): external players can probe media with HEAD, seek with HTTP Range requests, and receive the original Content-Length/chunked streaming framing.
-- In-app module manager discovers the actual installed module manifests, lets users enable/disable individual modules, and applies changes through `BaseModule.SkipModules` without reinstalling Lampac.
+- In-app Lampac module manager discovers the installed server manifests and applies module choices through `BaseModule.SkipModules` without reinstalling Lampac.
 - Applies an idempotent compatibility patch to the dynamic Aladin module before Lampac starts, preventing oversized `/proxy/` URLs while preserving the existing server installation and provider configuration.
 - Keeps checked online balancers available for manual retry in Lampa's source selector and records safe HTTP diagnostics when VLC/MX requests a proxied media URL.
 
