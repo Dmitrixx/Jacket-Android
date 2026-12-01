@@ -41,7 +41,7 @@ internal fun readLampacAdminPassword(serverDirectory: File): String? {
     return passwordFile.readText(Charsets.UTF_8).trim().takeIf { it.isNotBlank() }
 }
 
-/** Fixed, checksum-pinned upstream binaries. No "latest" URL is resolved at runtime. */
+/** Pinned .NET runtime artifacts plus the legacy Lampac fallback marker. Fresh Lampac installs resolve the current stable release through verified GitHub metadata. */
 object LampacRuntimeArtifacts {
     const val LAMPAC_VERSION = "1.90.2"
     const val LAMPAC_BYTES = 480_375_787L
