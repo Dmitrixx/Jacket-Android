@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.82
+- Honor Lampa's selected Android player when no installed application supports episode queues; open Android's system video-app chooser instead of silently switching to the WebView player.
+- Preserve full episode queues for queue-capable external players and clearly warn when a generic video app receives only the current episode.
+- Hand off the current episode when a provider exposes deferred playlist callbacks that cannot be serialized into Android's native media queue.
+- Explain the built-in fallback when Android has no compatible external video application.
+
 ## 3.0.81
 - Start Lampac GStreamer playback through the player-facing HLS endpoint instead of blocking the file list while collecting audio tracks.
 - Move the audio probe to Lampa's player-start lifecycle and expose embedded tracks in the player's audio panel.
@@ -9,7 +15,6 @@
 ## 3.0.80
 - Enable AVI-to-H.264 transcoding by default for embedded Lampac while preserving an explicit user opt-out.
 - Restore in-player audio-track selection for Lampac GStreamer streams and retain episode/torrent metadata through playlist playback.
-- Show the server's GStreamer error detail when transcoding cannot start.
 - Fix Android native HTTP handling so Lampa's `post_data: false` GET requests are not sent as POST.
 
 ## 3.0.79
