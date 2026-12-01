@@ -1206,18 +1206,14 @@ private class LampaAndroidBridge(
             handlers.map { it.activityInfo.packageName } +
                 playlistPlayerIntents.mapNotNull { it.component?.packageName ?: it.getPackage() }
             ).toSet()
-        if (handlers.isEmpty() && playlistPlayerIntents.isEmpty()) {
+        // Package-visibility queries are not authoritative for launching ACTION_VIEW.
+        // If the package manager returned no known apps, still let Android's chooser
+        // resolve the video intent instead of silently falling back into Lampa.
+        val noKnownHandlers = handlers.isEmpty() && playlistPlayerIntents.isEmpty()
+        if (noKnownHandlers) {
             LampacRuntimeState.appendLog(
-                "Внешний плеер: Android не нашёл установленного обработчика MIME video/*; используем встроенный плеер."
+                "Внешний плеер: PackageManager не перечислил video/*-приложения; передаю ссылку системному chooser Android."
             )
-            mainHandler.post {
-                Toast.makeText(
-                    context,
-                    "Не найдено внешнее приложение для видео. Установите VLC или MX Player.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-            return false
         }
 
         val resolvedActivity = runCatching {
@@ -1247,6 +1243,8 @@ private class LampaAndroidBridge(
                 it.component?.packageName ?: it.getPackage()
             }
         val selectedIntent = when {
+            // Trust Android's resolver even when PackageManager visibility returned no entries.
+            noKnownHandlers -> Intent.createChooser(playerIntent, "Выберите видеоплеер")
             // A URL-producing callback cannot be serialized by the Android shell;
             // the JS bridge marks this as a single-current-episode handoff.
             playlistDeferred -> Intent.createChooser(playerIntent, "Выберите видеоплеер")
