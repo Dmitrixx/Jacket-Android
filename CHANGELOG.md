@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.70 — Fix Lampa web bundle after social/feed removal
+
+- Fix the Rollup build failure by removing stale `feed` and `friend` imports from Lampa's component registry after those modules and their assets were pruned.
+- Keep the Russian-only locale configuration and disabled social/discovery features.
+- No changes to player, online providers, Lampac runtime, or torrent functionality.
+
 ## 3.0.69 — Russian-only Lampa; remove social and feed modules
 
 - Keep only the Russian Lampa dictionary in both source and public language assets; remove every other locale and the language metadata catalog.
