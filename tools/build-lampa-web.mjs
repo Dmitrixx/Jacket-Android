@@ -292,10 +292,27 @@ function start(data){
                         ? dataPlaylist
                         : [];
 
-            // Function-valued URLs are resolved by Lampa only when an episode
-            // is selected. Keep these queues in the built-in player.
+            // Some Lampa providers expose deferred episode URLs as functions.
+            // They cannot be serialized into Android's native queue contract. Still
+            // honor the selected Android player for the current, already-resolved item;
+            // the native bridge will show the system chooser and mark this as one episode.
             if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
-                launchInner();
+                const externalData = Object.assign({}, data, {
+                    url: currentUrl,
+                    playlist: [],
+                    currentIndex: 0,
+                    playlistDeferred: true
+                });
+                window.__lampaAndroidExternalPlaybackData = externalData;
+                if (typeof AndroidJS !== 'undefined' &&
+                    typeof AndroidJS.openExternalPlayer === 'function' &&
+                    AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
+                    data.url = externalData.url;
+                    listener.send('external', externalData);
+                } else {
+                    window.__lampaAndroidExternalPlaybackData = null;
+                    launchInner();
+                }
                 if (data.launch_player) delete data.launch_player;
                 return;
             }
@@ -354,7 +371,8 @@ function start(data){
       androidExternalHandoffPatched =
         code.includes("AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))") &&
         code.includes("entry.sourceIndex === sourceCurrentIndex") &&
-        code.includes("externalData.currentIndex = selectedIndex");
+        code.includes("externalData.currentIndex = selectedIndex") &&
+        code.includes("playlistDeferred: true");
 
       // Preserve upstream Lampa fallback: selecting "Встроенный" must
       // always run the original HTML5 player and its native episode controls.
