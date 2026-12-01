@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.81
+- Start Lampac GStreamer playback through the player-facing HLS endpoint instead of blocking the file list while collecting audio tracks.
+- Move the audio probe to Lampa's player-start lifecycle and expose embedded tracks in the player's audio panel.
+- Keep torrent hash and source file indexes on every converted playlist item so the in-player selector works across episodes.
+- Avoid waiting for TorrServer's optional external-audio endpoint when Lampac already provides the embedded track probe.
+
 ## 3.0.80
 - Enable AVI-to-H.264 transcoding by default for embedded Lampac while preserving an explicit user opt-out.
 - Restore in-player audio-track selection for Lampac GStreamer streams and retain episode/torrent metadata through playlist playback.
