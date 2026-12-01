@@ -45,7 +45,7 @@ object LampacEmbeddedConfig {
                 .put("Args", JSONArray(listOf("--no-sandbox")))
         )
         .put("openstat", JSONObject().put("enable", true))
-        .put("gst", JSONObject().put("enable", true))
+        .put("gst", JSONObject().put("enable", true).put("transcodeAVI", true))
         .put(
             "TorrServer",
             JSONObject()
@@ -255,6 +255,9 @@ object LampacEmbeddedConfig {
         }
         val before = gst.toString()
         if (!gst.has("enable")) gst.put("enable", true)
+        // AVI is rejected by the upstream GStreamer module unless this is explicitly enabled.
+        // Enable it for the Android TV profile while preserving an explicit user opt-out.
+        if (!gst.has("transcodeAVI")) gst.put("transcodeAVI", true)
         return before != gst.toString()
     }
 
