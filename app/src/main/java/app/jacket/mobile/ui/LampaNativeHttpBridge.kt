@@ -83,7 +83,10 @@ internal class LampaNativeHttpBridge(
         }
 
         val rawData = request.opt("post_data")
-        val hasData = request.has("post_data") && rawData != null && rawData != JSONObject.NULL
+        // Lampa.Reguest.native(..., false, options) uses false as its GET/no-body sentinel.
+        // Do not serialize Boolean.FALSE as the string "false" and accidentally turn every
+        // source lookup into POST (Lampac /lite/* routes accept GET).
+        val hasData = hasNativeHttpRequestBody(request.has("post_data"), rawData)
         val bodyEncoding = request.optString("bodyEncoding").takeIf { it.isNotBlank() }
         if (bodyEncoding != null && !bodyEncoding.equals("base64", ignoreCase = true)) {
             throw NativeHttpRequestException(400, "Unsupported HTTP body encoding")
@@ -339,3 +342,8 @@ internal class LampaNativeHttpBridge(
         )
     }
 }
+
+
+/** Returns whether Lampa supplied an actual HTTP body rather than its false/empty sentinel. */
+internal fun hasNativeHttpRequestBody(hasPostData: Boolean, rawData: Any?): Boolean =
+    hasPostData && rawData != null && rawData != JSONObject.NULL && rawData != false
