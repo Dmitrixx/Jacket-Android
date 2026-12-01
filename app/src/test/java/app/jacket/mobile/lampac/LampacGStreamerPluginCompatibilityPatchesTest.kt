@@ -17,36 +17,44 @@ class LampacGStreamerPluginCompatibilityPatchesTest {
 |            audioIndex: index || 0
 |    }
 |
-|    function resolveMediaUrl(data) {
-|        return data.url;
+|    function handlePlayerStart(e) {
+|        if (isMkvSource(e.data)) {
+|            e.abort();
+|            setTimeout(() => {
+|                Lampa.Player.close();
+|                Lampa.Loading.start(function () { }, 'Получение списка аудиодорожек...');
+|                var src = e.data.url.replace(/&(preload|stat|m3u)/g, '&play');
+|                delete e.data.torrent_hash;
+|                Lampa.Select.show({ items: [] });
+|            }, 10);
+|        }
 |    }
 |
-|    function handlePlayerStart(e) {
-|                var src = e.data.url.replace(/&(preload|stat|m3u)/g, '&play');
-|                    delete e.data.torrent_hash;
-|                    if (!items.length || items.length == 1) {
-|                        Lampa.Noty.show('Не удалось запустить транскодинг');
-|                        e.data.url = json.hls;
-|                    }
-|                    Lampa.Noty.show('Не удалось запустить транскодинг');
+|    function handlePlayerDestroy() {
 |    }
 |""".trimMargin()
 
     @Test
-    fun preservesTorrentMetadataAndRoutesAudioChoiceToPlayerPanel() {
+    fun startsVideoBeforeRequestingAudioTracks() {
         val patched = LampacGStreamerPluginCompatibilityPatches.patchGStreamerPluginSource(fixture)
 
-        assertFalse(patched.contains("delete item.torrent_hash"))
-        assertFalse(patched.contains("delete e.data.torrent_hash"))
+        assertFalse(patched.contains("delete item.torrent_hash;"))
+        assertFalse(patched.contains("delete e.data.torrent_hash;"))
+        assertTrue(patched.contains("item.torrent_hash = item.torrent_hash || data.torrent_hash;"))
         assertTrue(patched.contains("item.lampac_gst_file_index"))
-        assertTrue(patched.contains("e.data.lampac_gst_file_index"))
-        assertTrue(patched.contains("e.data.lampac_gst_probe = json.probe || null"))
         assertTrue(patched.contains("item.lampac_gst_probe_url"))
-        assertTrue(patched.contains("audioIndex: typeof track.index === 'number'"))
-        assertTrue(patched.contains("if (json.hls)"))
-        assertTrue(patched.contains("showTranscodeError(json)"))
-        assertTrue(patched.contains("showTranscodeError(error)"))
-        assertFalse(patched.contains("if (!items.length || items.length == 1)"))
+        assertTrue(patched.contains("e.data.lampac_gst_file_index = fileIndex"))
+        assertTrue(patched.contains("e.data.lampac_gst_probe_url = account("))
+        assertTrue(patched.contains("gst/start.m3u8?linkencode="))
+        assertTrue(patched.contains("Lampa.Player.play(e.data);"))
+        assertTrue(patched.contains("hls_manifest_timeout = 90000"))
+        assertTrue(patched.contains("Lampa Android: open the player before querying audio tracks."))
+        assertTrue(patched.contains("function handlePlayerDestroy()"))
+
+        assertFalse(patched.contains("Получение списка аудиодорожек"))
+        assertFalse(patched.contains("Lampa.Loading.start"))
+        assertFalse(patched.contains("Lampa.Select.show"))
+        assertFalse(patched.contains("/gst/add?"))
     }
 
     @Test
@@ -70,7 +78,8 @@ class LampacGStreamerPluginCompatibilityPatchesTest {
             assertEquals(1, first.filesFound)
             assertEquals(1, first.updatedFiles)
             assertEquals(0, first.alreadyPatchedFiles)
-            assertTrue(plugin.readText().contains("e.data.lampac_gst_probe = json.probe || null"))
+            assertTrue(plugin.readText().contains("Lampa.Player.play(e.data);"))
+            assertFalse(plugin.readText().contains("Получение списка аудиодорожек"))
 
             val second = LampacGStreamerPluginCompatibilityPatches.apply(server)
             assertEquals(1, second.filesFound)
