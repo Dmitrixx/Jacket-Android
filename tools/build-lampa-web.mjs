@@ -35,9 +35,7 @@ await mkdir(outputRoot, { recursive: true });
 await cp(publicRoot, outputRoot, { recursive: true });
 
 // This wrapper-specific transform is build-time only; the vendored upstream source stays untouched.
-const torrentSourcePath = path.join(sourceRoot, "src", "interaction", "torrent.js").replace(/\\/g, "/");
 const playerSourcePath = path.join(sourceRoot, "src", "interaction", "player.js").replace(/\\/g, "/");
-let torrentExternalHandoffPatched = false;
 let androidExternalHandoffPatched = false;
 const embeddedAndroidShellCompatibility = {
   name: "lampa-android-shell-compatibility",
@@ -45,98 +43,6 @@ const embeddedAndroidShellCompatibility = {
     const sourceId = id.split("?")[0].replace(/\\/g, "/");
 
     if (sourceId === playerSourcePath) {
-      // Torrent starts have an earlier "inner player" branch in upstream Lampa.
-      // Intercept torrent media before that branch so the external-player chooser
-      // receives the actual TorrServer/GStreamer playback URL, not the magnet URI.
-      const upstreamTorrentStart = "    if(launch_player == 'lampa' || launch_player == 'inner' || Video.verifyTube(data.url)) launchInner()";
-      const externalTorrentStart = `    /* LAMPA_ANDROID_TORRENT_EXTERNAL */
-    if (
-        data.torrent_hash &&
-        navigator.userAgent.toLowerCase().indexOf('lampa-android') >= 0 &&
-        typeof AndroidJS !== 'undefined' &&
-        typeof AndroidJS.openExternalPlayer === 'function' &&
-        !Video.verifyTube(data.url)
-    ) {
-        const torrentData = Object.assign({}, data);
-        torrentData.url = Torserver.toPlayUrl(data.url);
-        if (Array.isArray(torrentData.playlist)) {
-            torrentData.playlist = torrentData.playlist
-                .filter(item => item && typeof item.url === 'string')
-                .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
-        }
-
-        // Lampa keeps its episode queue separately from the current play() data.
-        // Read that queue before handing playback to Android so ViMu receives every
-        // episode, including the selected start index, rather than a single URL.
-        const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
-            typeof window.Lampa.PlayerPlaylist.get === 'function'
-            ? window.Lampa.PlayerPlaylist.get()
-            : [];
-        if ((!Array.isArray(torrentData.playlist) || torrentData.playlist.length < 2) &&
-            Array.isArray(playerPlaylist) && playerPlaylist.length > 1) {
-            torrentData.playlist = playerPlaylist
-                .filter(item => item && typeof item.url === 'string')
-                .map(item => Object.assign({}, item, { url: Torserver.toPlayUrl(item.url) }));
-        }
-        if (Array.isArray(torrentData.playlist) &&
-            !torrentData.playlist.some(item => item.url === torrentData.url)) {
-            torrentData.playlist.push(Object.assign({}, data, { url: torrentData.url }));
-        }
-
-        // Resolve the selected episode before the Android bridge serializes this
-        // session. Comparing only the final URL is fragile: TorServer can switch
-        // preload/play query flags or proxy origins while preserving the file id.
-        const currentPlaylist = Array.isArray(torrentData.playlist) ? torrentData.playlist : [];
-        const sameEpisode = item => {
-            if (!item) return false;
-            if (item.id != null && data.id != null &&
-                String(item.id) === String(data.id)) return true;
-            if (item.path && data.path && item.path === data.path) return true;
-            if (item.url === torrentData.url || item.url === data.url) return true;
-            return item.episode != null && data.episode != null &&
-                String(item.episode) === String(data.episode) &&
-                String(item.season || '') === String(data.season || '');
-        };
-        const selectedIndex = currentPlaylist.findIndex(sameEpisode);
-        torrentData.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
-
-        // The active episode's saved timeline may be attached to its playlist item
-        // rather than the top-level play() object. Forward it to Android as well.
-        const selectedTorrentItem = currentPlaylist[torrentData.currentIndex];
-        const hasTopLevelResume = torrentData.timeline &&
-            (Number(torrentData.timeline.time) > 0 || Number(torrentData.timeline.percent) > 0);
-        if (!hasTopLevelResume && selectedTorrentItem && selectedTorrentItem.timeline) {
-            torrentData.timeline = Object.assign({}, selectedTorrentItem.timeline);
-        }
-
-        // Preserve the original in-memory playlist, including per-episode callbacks.
-        // JSON serialization for Android Intents would otherwise discard those functions.
-        window.__lampaAndroidExternalPlaybackData = torrentData;
-        if (AndroidJS.openExternalPlayer(torrentData.url, JSON.stringify(torrentData))) {
-            data.url = torrentData.url;
-            data.playlist = torrentData.playlist;
-            listener.send('external', torrentData);
-        }
-        else {
-            window.__lampaAndroidExternalPlaybackData = null;
-            launchInner();
-        }
-    }
-    else if(launch_player == 'lampa' || launch_player == 'inner' || Video.verifyTube(data.url)) launchInner()`;
-      const torrentOccurrences = code.split(upstreamTorrentStart).length - 1;
-      if (torrentOccurrences !== 1) {
-        throw new Error(
-          "The upstream Lampa torrent player branch changed; review the external torrent handoff"
-        );
-      }
-      code = code.replace(upstreamTorrentStart, externalTorrentStart);
-      // Verify the handoff against the transformed upstream source before Rollup
-      // renames imported module bindings in the generated bundle.
-      torrentExternalHandoffPatched =
-        code.includes("torrentData.url = Torserver.toPlayUrl(data.url)") &&
-        code.includes("AndroidJS.openExternalPlayer(torrentData.url, JSON.stringify(torrentData))");
-
-
       // Lampa defaults Android devices to Android.openPlayer(), not to the final
       // fallback branch below. Route this actual default branch through our host bridge.
       const upstreamAndroidLaunch = `            Android.openPlayer(data.url, data)
@@ -237,122 +143,12 @@ const embeddedAndroidShellCompatibility = {
         code.includes("entry.sourceIndex === sourceCurrentIndex") &&
         code.includes("externalData.currentIndex = selectedIndex");
 
-      // Keep the normal Lampa HTML5 player as fallback for non-torrent playback.
-      const upstreamFallback = "    }\n    else launchInner()\n\n    if(data.launch_player) delete data.launch_player";
-      const externalFallback = `    }
-    else if (
-        navigator.userAgent.toLowerCase().indexOf('lampa-android') >= 0 &&
-        typeof AndroidJS !== 'undefined' &&
-        typeof AndroidJS.openExternalPlayer === 'function'
-    ) {
-        // Prefer a queue that contains the current episode. PlayerPlaylist can
-        // otherwise still refer to the previously viewed title.
-        const externalData = Object.assign({}, data);
-        const normalizedCurrentUrl = Torserver.toPlayUrl(data.url);
-        const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
-        const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
-            typeof window.Lampa.PlayerPlaylist.get === 'function'
-            ? window.Lampa.PlayerPlaylist.get()
-            : [];
-        const matchesCurrentEpisode = item => {
-            if (!item) return false;
-            if (item.id != null && data.id != null &&
-                String(item.id) === String(data.id)) return true;
-            if (item.path && data.path && item.path === data.path) return true;
-            if (typeof item.url === 'string' &&
-                (item.url === data.url || Torserver.toPlayUrl(item.url) === normalizedCurrentUrl)) return true;
-            return item.episode != null && data.episode != null &&
-                String(item.episode) === String(data.episode) &&
-                String(item.season || '') === String(data.season || '');
-        };
-        const dataHasCurrent = dataPlaylist.some(matchesCurrentEpisode);
-        const playerHasCurrent = Array.isArray(playerPlaylist) &&
-            playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
-        // Never append the current episode to an unrelated, stale playlist.
-        const sourcePlaylist = dataPlaylist.length > 1 && dataHasCurrent
-            ? dataPlaylist
-            : playerHasCurrent
-                ? playerPlaylist
-                : dataHasCurrent
-                    ? dataPlaylist
-                    : [];
-
-        // A provider may defer resolving an episode URL until it is selected.
-        // JavaScript callbacks cannot be serialized to an Android player queue.
-        if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
-            launchInner();
-            if (data.launch_player) delete data.launch_player;
-            return;
-        }
-
-        const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
-        const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
-            if (!item || typeof item.url !== 'string') return null;
-            const url = Torserver.toPlayUrl(item.url);
-            if (typeof url !== 'string' || !url) return null;
-            return { item, sourceIndex, url };
-        }).filter(Boolean);
-
-        externalData.url = normalizedCurrentUrl;
-        externalData.playlist = preparedPlaylist.map(entry =>
-            Object.assign({}, entry.item, { url: entry.url })
-        );
-        let selectedIndex = preparedPlaylist.findIndex(
-            entry => entry.sourceIndex === sourceCurrentIndex
-        );
-        if (selectedIndex < 0) {
-            selectedIndex = externalData.playlist.findIndex(item => item.url === normalizedCurrentUrl);
-        }
-        if (selectedIndex < 0) {
-            externalData.playlist.push(Object.assign({}, data, { url: normalizedCurrentUrl }));
-            selectedIndex = externalData.playlist.length - 1;
-        }
-        externalData.currentIndex = selectedIndex;
-
-        // Some providers keep resume metadata on PlayerPlaylist items only.
-        const selectedExternalItem = externalData.playlist[selectedIndex];
-        const hasTopLevelResume = externalData.timeline &&
-            (Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0);
-        if (!hasTopLevelResume && selectedExternalItem && selectedExternalItem.timeline) {
-            externalData.timeline = Object.assign({}, selectedExternalItem.timeline);
-        }
-
-        window.__lampaAndroidExternalPlaybackData = externalData;
-        if (AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
-            listener.send('external', externalData)
-        }
-        else {
-            window.__lampaAndroidExternalPlaybackData = null;
-            launchInner();
-        }
-    }
-    else launchInner()
-
-    if(data.launch_player) delete data.launch_player`
-      const occurrences = code.split(upstreamFallback).length - 1;
-      if (occurrences !== 1) {
-        throw new Error(
-          "The upstream Lampa player fallback changed; review the external-player integration"
-        );
-      }
-      return { code: code.replace(upstreamFallback, externalFallback), map: null };
+      // Preserve upstream Lampa fallback: selecting "Встроенный" must
+      // always run the original HTML5 player and its native episode controls.
+      return { code, map: null };
     }
 
-    if (sourceId !== torrentSourcePath) return null;
-
-    // The upstream warning is intended for Android browsers and Media Station X.
-    // This app is already an installed Android APK with its own WebView bridge,
-    // but it intentionally keeps Lampa's web platform/player path. Recognize only
-    // our private WebView marker so Chrome and MSX still receive the upstream hint.
-    const upstreamGuard = "if(navigator.userAgent.toLowerCase().indexOf('android') >= 0 && !Platform.is('android') && !Torserver.gstWork()) return Platform.install('apk')";
-    const appGuard = "if(navigator.userAgent.toLowerCase().indexOf('android') >= 0 && navigator.userAgent.toLowerCase().indexOf('lampa-android') < 0 && !Platform.is('android') && !Torserver.gstWork()) return Platform.install('apk')";
-    const occurrences = code.split(upstreamGuard).length - 1;
-    if (occurrences !== 1) {
-      throw new Error(
-        "The upstream Lampa Android APK hint changed; review the embedded-shell compatibility patch"
-      );
-    }
-    return { code: code.replace(upstreamGuard, appGuard), map: null };
+    return null;
   }
 };
 
@@ -545,9 +341,6 @@ if (!builtAppJs.includes("openExternalPlayer")) {
 }
 if (!builtAppJs.includes("__lampaAndroidExternalPlaybackData")) {
   throw new Error("The external Android playback-result session hook is missing from the Lampa bundle");
-}
-if (!torrentExternalHandoffPatched || !builtAppJs.includes("openExternalPlayer")) {
-  throw new Error("The external Android torrent handoff is missing from the Lampa bundle");
 }
 if (!androidExternalHandoffPatched) {
   throw new Error("The default Android player branch is not routed through the native playlist bridge");
