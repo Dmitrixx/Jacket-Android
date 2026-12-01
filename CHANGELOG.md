@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.71 — Remove stale language-selector dependency after Russian-only cleanup
+
+- Remove the obsolete language-picker import and event handler from Lampa settings; the language-selection module was intentionally removed in the Russian-only build.
+- Keep Russian as the only interface and TMDB language.
+- No changes to playback, online providers, Lampac runtime, torrents, or Android TV player controls.
+
 ## 3.0.70 — Fix Lampa web bundle after social/feed removal
 
 - Fix the Rollup build failure by removing stale `feed` and `friend` imports from Lampa's component registry after those modules and their assets were pruned.

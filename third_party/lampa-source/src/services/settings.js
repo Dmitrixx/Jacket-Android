@@ -1,10 +1,7 @@
 import Settings from '../interaction/settings/settings'
-import Storage from '../core/storage/storage'
 import Modal from '../interaction/modal'
 import Platform from '../core/platform'
 import Lang from '../core/lang'
-import Controller from '../core/controller'
-import LangChoice from '../interaction/lang'
 
 /**
  * Инициализация дополнительных настроек
@@ -17,19 +14,6 @@ function init(){
         }
 
        
-        if(e.name == 'interface' && window.lampa_settings.lang_use){
-            $('.settings-param:eq(0)',e.body).on('hover:enter',()=>{
-                LangChoice.open((code)=>{
-                    Storage.set('language', code, true)
-                    Storage.set('tmdb_lang',code, true)
-
-                    window.location.reload()
-                },()=>{
-                    Controller.toggle('settings_component')
-                })
-            }).find('.settings-param__value').text(Lang.translate(Lang.codes()[Storage.get('language','ru')]))
-        }
-
         if(e.name == 'main' && Platform.is('apple_tv')){
             let append = e.body.find('.appletv-setting')
            
