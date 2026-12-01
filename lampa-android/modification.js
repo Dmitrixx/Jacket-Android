@@ -7,6 +7,18 @@
     var attempts = 0;
     var retryTimer = null;
 
+    // Keep the app's requested TV profile after Lampac's upstream
+    // lampainit.js bootstrap (which otherwise re-enables the community feed).
+    function enforceDisabledCommunityFeatures() {
+        var settings = window.lampa_settings || (window.lampa_settings = {});
+        settings.feed = false;
+        settings.disable_features = settings.disable_features || {};
+        settings.disable_features.friends = true;
+        settings.disable_features.shots = true;
+    }
+
+    enforceDisabledCommunityFeatures();
+
     function reportLampacState(state) {
         try {
             if (window.AndroidJS && AndroidJS.setLampacState) {
@@ -19,6 +31,7 @@
 
     function loadLampacPlugin() {
         if (window.__LAMPA_LAMPAC_PLUGIN_LOADED__) {
+            enforceDisabledCommunityFeatures();
             reportLampacState('connected');
             return;
         }
@@ -53,6 +66,7 @@
         script.src = base + '/lampainit.js?client=lampa-android';
         script.onload = function () {
             window.__LAMPA_LAMPAC_PLUGIN_LOADED__ = true;
+            enforceDisabledCommunityFeatures();
             reportLampacState('connected');
         };
         script.onerror = function () {
