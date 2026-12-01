@@ -147,10 +147,8 @@ const embeddedAndroidShellCompatibility = {
                 typeof window.Lampa.PlayerPlaylist.get === 'function'
                 ? window.Lampa.PlayerPlaylist.get()
                 : [];
-            // Upstream Android playback has already converted data.url and data.playlist
-            // with Torserver.toPlayUrl(). PlayerPlaylist, however, still contains the
-            // provider's original URLs. Match against the current episode BEFORE
-            // converting the selected source queue, and keep its original index.
+            // data.playlist URLs have already passed through Torserver.toPlayUrl()
+            // in upstream Android.start(); PlayerPlaylist still has provider URLs.
             const currentUrl = data.url;
             const matchesCurrentEpisode = item => {
                 if (!item) return false;
@@ -174,29 +172,17 @@ const embeddedAndroidShellCompatibility = {
                     : dataPlaylist.length
                         ? dataPlaylist
                         : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
-            // A deferred provider URL is a JavaScript callback, not a serializable
-            // stream address. Keep the entire episode queue in Lampa's own player.
+
+            // Function-valued URLs are resolved by Lampa only when an episode
+            // is selected. Keep these queues in the built-in player.
             if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
                 launchInner();
                 if (data.launch_player) delete data.launch_player;
                 return;
             }
-            // URL callbacks are resolved by Lampa at episode-selection time and
-            // cannot be serialized into an Android media playlist.
-            if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
-                launchInner();
-                if (data.launch_player) delete data.launch_player;
-                return;
-            }
+
             const sourceUsesResolvedUrls = sourcePlaylist === dataPlaylist;
-            // Lampa resolves function-valued episode URLs only when an episode is
-        // selected. Keep this queue in the built-in player instead of dropping episodes.
-        if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
-            launchInner();
-            if (data.launch_player) delete data.launch_player;
-            return;
-        }
-        const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
+            const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
             const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
                 if (!item || typeof item.url !== 'string') return null;
                 const url = sourceUsesResolvedUrls ? item.url : Torserver.toPlayUrl(item.url);
@@ -259,10 +245,8 @@ const embeddedAndroidShellCompatibility = {
         typeof AndroidJS !== 'undefined' &&
         typeof AndroidJS.openExternalPlayer === 'function'
     ) {
-        // The Web player stores episode queues in PlayerPlaylist, while some
-        // providers also pass data.playlist. Prefer only a queue that actually
-        // contains the episode being opened; PlayerPlaylist can otherwise be a
-        // leftover queue from the previously viewed title.
+        // Prefer a queue that contains the current episode. PlayerPlaylist can
+        // otherwise still refer to the previously viewed title.
         const externalData = Object.assign({}, data);
         const normalizedCurrentUrl = Torserver.toPlayUrl(data.url);
         const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
@@ -292,13 +276,15 @@ const embeddedAndroidShellCompatibility = {
                 : dataPlaylist.length
                     ? dataPlaylist
                     : (Array.isArray(playerPlaylist) ? playerPlaylist : []);
-        // Function-valued URLs are resolved by Lampa only when the user selects
-        // an episode. They cannot be handed to Android as a static media queue.
+
+        // A provider may defer resolving an episode URL until it is selected.
+        // JavaScript callbacks cannot be serialized to an Android player queue.
         if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
             launchInner();
             if (data.launch_player) delete data.launch_player;
             return;
         }
+
         const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
         const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
             if (!item || typeof item.url !== 'string') return null;
@@ -331,7 +317,6 @@ const embeddedAndroidShellCompatibility = {
             externalData.timeline = Object.assign({}, selectedExternalItem.timeline);
         }
 
-        // Keep the original JavaScript objects and their callback functions in WebView.
         window.__lampaAndroidExternalPlaybackData = externalData;
         if (AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
             listener.send('external', externalData)
