@@ -736,7 +736,12 @@ private class LampaAndroidBridge(
      */
     @JavascriptInterface
     fun openExternalPlayer(rawUrl: String?, rawData: String?): Boolean {
-        val parsedUri = rawUrl?.let(::safeVideoUri) ?: return false
+        val parsedUri = rawUrl?.let(::safeVideoUri) ?: run {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: Android отклонил URL — поддерживаются только сетевые HTTP(S)/RTSP/RTMP-ссылки."
+            )
+            return false
+        }
         val routedUrl = routeExternalMediaUrl(parsedUri.toString(), ExternalMediaProxy.port)
             ?: if (ExternalMediaProxy.start()) {
                 routeExternalMediaUrl(parsedUri.toString(), ExternalMediaProxy.port)
@@ -1189,7 +1194,19 @@ private class LampaAndroidBridge(
             handlers.map { it.activityInfo.packageName } +
                 playlistPlayerIntents.mapNotNull { it.component?.packageName ?: it.getPackage() }
             ).toSet()
-        if (handlers.isEmpty() && playlistPlayerIntents.isEmpty()) return false
+        if (handlers.isEmpty() && playlistPlayerIntents.isEmpty()) {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: Android не нашёл установленного обработчика MIME video/*; используем встроенный плеер."
+            )
+            mainHandler.post {
+                Toast.makeText(
+                    context,
+                    "Не найдено внешнее приложение для видео. Установите VLC или MX Player.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return false
+        }
 
         val resolvedActivity = runCatching {
             context.packageManager.resolveActivity(
