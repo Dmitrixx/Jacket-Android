@@ -117,6 +117,17 @@ fun LampaApp(onExit: () -> Unit) {
     var webBootDiagnosticsVisible by remember { mutableStateOf(false) }
     var webReloadRequest by remember { mutableStateOf(0) }
     val latestWebBootStatus = rememberUpdatedState(webBootStatus)
+    val latestWebBootInterfaceRendered = rememberUpdatedState(
+        run {
+            val loadStartedAt = runtime.logs.indexOfLast {
+                it.contains("Lampa WebView: начата загрузка главного документа.")
+            }
+            loadStartedAt >= 0 && runtime.logs.drop(loadStartedAt + 1).any { line ->
+                line.contains("LoadingProgress status: Render app") ||
+                    line.contains("LoadingProgress status: Send app ready")
+            }
+        }
+    )
     val busy = checkingInstallation || runtime.phase == LampacRuntimePhase.INSTALLING ||
         runtime.phase == LampacRuntimePhase.STARTING ||
         runtime.phase == LampacRuntimePhase.STOPPING
@@ -125,11 +136,22 @@ fun LampaApp(onExit: () -> Unit) {
     val progress = runtime.progress
     LaunchedEffect(webReloadRequest) {
         delay(45_000)
-        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
+        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true) &&
+            !latestWebBootInterfaceRendered.value
+        ) {
             webBootDiagnosticsVisible = true
             LampacRuntimeState.appendLog(
-                "Диагностика запуска: Lampa не сообщила о готовности за 45 секунд. " +
+                "Диагностика запуска: интерфейс Lampa не был отрисован за 45 секунд. " +
                     "Последний статус: ${latestWebBootStatus.value}"
+            )
+        } else if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
+            // Render.app() has already produced the usable screen. Keep the
+            // incomplete service initialization in the journal, but do not
+            // cover the TV interface with a blocking diagnostic dialog.
+            webBootStatus = "Lampa: интерфейс отрисован; завершается инициализация сервисов"
+            LampacRuntimeState.appendLog(
+                "Диагностика запуска: интерфейс Lampa отрисован, но финальное событие готовности не получено. " +
+                    "Блокирующее окно не показываем."
             )
         }
     }
