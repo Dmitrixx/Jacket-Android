@@ -181,8 +181,22 @@ const embeddedAndroidShellCompatibility = {
                 if (data.launch_player) delete data.launch_player;
                 return;
             }
+            // URL callbacks are resolved by Lampa at episode-selection time and
+            // cannot be serialized into an Android media playlist.
+            if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
+                launchInner();
+                if (data.launch_player) delete data.launch_player;
+                return;
+            }
             const sourceUsesResolvedUrls = sourcePlaylist === dataPlaylist;
-            const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
+            // Lampa resolves function-valued episode URLs only when an episode is
+        // selected. Keep this queue in the built-in player instead of dropping episodes.
+        if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
+            launchInner();
+            if (data.launch_player) delete data.launch_player;
+            return;
+        }
+        const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
             const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
                 if (!item || typeof item.url !== 'string') return null;
                 const url = sourceUsesResolvedUrls ? item.url : Torserver.toPlayUrl(item.url);
