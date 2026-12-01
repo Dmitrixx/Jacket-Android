@@ -20,8 +20,8 @@ internal object LampacGStreamerPluginCompatibilityPatches {
     private const val PLAYLIST_SOURCE =
         "                var src = (p.url + '').replace(/&(preload|stat|m3u)/g, '&play');"
     private const val PLAYLIST_MARKER = "// Lampa Android: preserve per-episode audio probe metadata."
-    private const val PLAYER_HANDLER_START = "    function handlePlayerStart(e) {"
-    private const val PLAYER_HANDLER_END = "    function handlePlayerDestroy() {"
+    private const val PLAYER_HANDLER_START = "function handlePlayerStart(e) {"
+    private const val PLAYER_HANDLER_END = "function handlePlayerDestroy() {"
     private const val PLAYER_HANDLER_MARKER =
         "        // Lampa Android: open the player before querying audio tracks."
 
@@ -61,7 +61,7 @@ internal object LampacGStreamerPluginCompatibilityPatches {
         val playlistMetadata = PLAYLIST_SOURCE + """
                 $PLAYLIST_MARKER
                 item.torrent_hash = item.torrent_hash || data.torrent_hash;
-                var gstSourceIndex = /[?&]index=(\\d+)/.exec(src);
+                var gstSourceIndex = /[?&]index=(\d+)/.exec(src);
                 item.lampac_gst_file_index = gstSourceIndex
                     ? parseInt(gstSourceIndex[1], 10)
                     : (typeof item.id === 'number' ? item.id : -1);
@@ -112,7 +112,7 @@ internal object LampacGStreamerPluginCompatibilityPatches {
             Lampa.Player.close();
 
             var src = sourceUrl.replace(/&(preload|stat|m3u)/g, '&play');
-            var gstSourceIndex = /[?&]index=(\\d+)/.exec(src);
+            var gstSourceIndex = /[?&]index=(\d+)/.exec(src);
             var fileIndex = gstSourceIndex
                 ? parseInt(gstSourceIndex[1], 10)
                 : (typeof e.data.id === 'number' ? e.data.id : -1);
@@ -148,7 +148,11 @@ internal object LampacGStreamerPluginCompatibilityPatches {
         }
         val count = source.countOccurrences(original)
         if (count == 0) {
-            require(source.contains(marker)) {
+            val previousCurrentMarker =
+                "// Lampa Android: expose the probe to the in-player audio selector."
+            require(source.contains(marker) ||
+                (original == CURRENT_DELETE && source.contains(previousCurrentMarker))
+            ) {
                 "Не найден исходный блок $description в Modules/GStreamer/plugins/gst.js"
             }
             return source
