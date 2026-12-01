@@ -194,7 +194,9 @@ internal class LampaNativeHttpBridge(
                 if (!response.isSuccessful) {
                     throw NativeHttpRequestException(
                         response.code,
-                        "Invalid response from server: ${response.code} ${response.message}"
+                        "Invalid response from server: ${response.code} ${response.message}; " +
+                            "method=$method; Allow=${response.header("Allow") ?: "-"}; " +
+                            "Server=${response.header("Server") ?: "-"}"
                     )
                 }
 
