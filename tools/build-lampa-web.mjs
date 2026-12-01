@@ -264,6 +264,11 @@ for (const relative of requiredPluginBundles) {
 await cp(pluginSourceRoot, pluginOutputRoot, { recursive: true, force: true });
 await cp(compiledPluginRoot, pluginOutputRoot, { recursive: true, force: true });
 
+// Social/community feed is intentionally not part of this Android TV build.
+// The upstream Shots plugin adds friend-feed rows and makes unauthenticated
+// CUB requests at startup, so do not package either its source or compiled JS.
+await rm(path.join(pluginOutputRoot, "shots"), { recursive: true, force: true });
+
 const compiledCss = sass.compile(path.join(sourceRoot, "src", "sass", "app.scss"), {
   style: "expanded",
   loadPaths: [path.join(sourceRoot, "src", "sass")]
@@ -371,6 +376,14 @@ while ((onceInitSearchOffset = builtAppJs.indexOf("onceInit", onceInitSearchOffs
 console.log("[Lampa boot diagnostics] onceInit occurrences in built app.js:", onceInitOffsets.length);
 console.log("[Lampa boot diagnostics] generated app.js line 9453:",
   builtAppJs.split(String.fromCharCode(10))[9452] || "<line absent; source is not app.js line 9453>");
+const shotsPluginOutput = path.join(outputRoot, "plugins", "shots");
+try {
+  await readFile(path.join(shotsPluginOutput, "shots.js"));
+  throw new Error("The social Shots feed must not be packaged in the Android TV build");
+} catch (error) {
+  if (error && error.code !== "ENOENT") throw error;
+}
+
 if (!builtAppJs.includes("AndroidJS.openExternalPlayer")) {
   throw new Error("The upstream Android player handoff is missing from the Lampa bundle");
 }
