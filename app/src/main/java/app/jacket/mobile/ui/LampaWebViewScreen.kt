@@ -792,11 +792,17 @@ private class LampaAndroidBridge(
         // Use ViMu's documented integration path for both single streams and
         // playlists. A generic video/* chooser intent does not set a target package
         // and omits ViMu-specific start/resume metadata.
+        // Resolve ViMu from the generic video/* handlers first. Its playlist
+        // integration switches the MIME type to application/vnd.gtvbox.filelist,
+        // so querying PackageManager again with that specialized MIME can hide an
+        // already-installed ViMu activity even though the official Lampa app found it.
+        val availableVimuPackages = handlers.map { it.activityInfo.packageName }.toSet()
         val vimuIntents = listOf(
             "net.gtvbox.videoplayer",
             "net.gtvbox.vimuhd",
             "net.gtvbox.vimu"
         ).mapNotNull { packageName ->
+            if (packageName !in availableVimuPackages) return@mapNotNull null
             runCatching {
                 val versionCode = context.packageManager
                     .getPackageInfo(packageName, 0).longVersionCode
@@ -858,9 +864,7 @@ private class LampaAndroidBridge(
                         }
                     }
                 }
-                vimuIntent.takeIf {
-                    context.packageManager.queryIntentActivities(it, 0).isNotEmpty()
-                }
+                vimuIntent
             }.getOrNull()
         }
         // Just+ Player uses a nested Bundle playlist. Its beta builds may carry
