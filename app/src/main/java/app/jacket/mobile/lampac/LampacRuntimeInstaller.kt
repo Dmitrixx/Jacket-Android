@@ -1278,18 +1278,30 @@ class LampacRuntimeInstaller(context: android.content.Context) {
             dotnetArchive.delete()
         }
 
-        send("lampac-download", "Загружаем Lampac NextGen ${LampacRuntimeArtifacts.LAMPAC_VERSION} (~480 МБ)…", 0, 0)
+        // Resolve the official latest stable release at install time. GitHub's
+        // release asset metadata supplies the expected size and SHA-256; the
+        // downloader still enforces HTTPS host policy and verifies both before
+        // the ZIP can reach the transactional installer.
+        val lampacRelease = LampaUpdateManager(appContext).latestStableLampacRelease()
+        send(
+            "lampac-download",
+            "Загружаем Lampac NextGen ${lampacRelease.version} (${formatBytes(lampacRelease.sizeBytes)})…",
+            0,
+            lampacRelease.sizeBytes
+        )
         val lampacArchive = LampacArtifactDownloader.download(
             LampacArtifactSpec(
-                fileName = "lampac-nextgen-${LampacRuntimeArtifacts.LAMPAC_VERSION}.zip",
-                url = LampacRuntimeArtifacts.LAMPAC_URL,
+                fileName = "lampac-nextgen-${lampacRelease.version}.zip",
+                url = lampacRelease.assetUrl,
                 digestAlgorithm = "SHA-256",
-                expectedDigest = LampacRuntimeArtifacts.LAMPAC_SHA256,
-                expectedBytes = LampacRuntimeArtifacts.LAMPAC_BYTES,
-                maxBytes = LampacRuntimeArtifacts.LAMPAC_BYTES
+                expectedDigest = lampacRelease.sha256,
+                expectedBytes = lampacRelease.sizeBytes,
+                maxBytes = lampacRelease.sizeBytes
             ),
             downloads
-        ) { done, total -> send("lampac-download", "Загрузка Lampac: ${formatBytes(done)}", done, total) }
+        ) { done, total ->
+            send("lampac-download", "Загрузка Lampac ${lampacRelease.version}: ${formatBytes(done)}", done, total)
+        }
 
         try {
             if (legacyInitConfig != null) {
@@ -1304,9 +1316,9 @@ class LampacRuntimeInstaller(context: android.content.Context) {
             val serverDir = LampacZipInstaller.install(
                 archive = lampacArchive,
                 rootfs = prepared.debianRootfsDir,
-                version = LampacRuntimeArtifacts.LAMPAC_VERSION
+                version = lampacRelease.version
             ) { done, total ->
-                send("lampac-extract", "Распаковка Lampac: ${formatBytes(done)}", done, total)
+                send("lampac-extract", "Распаковка Lampac ${lampacRelease.version}: ${formatBytes(done)}", done, total)
             }
 
             check(File(serverDir, "Core.dll").isFile && File(prepared.debianRootfsDir, "opt/dotnet/dotnet").isFile) {
