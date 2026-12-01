@@ -880,7 +880,20 @@ if(!window.fitst_load){
     
     if(navigator.userAgent.toLowerCase().indexOf('lampa_client') > -1){
         function checkReady(){
-            if(window.innerWidth > 0) loadApp()
+            const width = Number(window.innerWidth) ||
+                Number(document.documentElement && document.documentElement.clientWidth) ||
+                Number(document.body && document.body.clientWidth) ||
+                Number(window.screen && window.screen.width) || 0;
+            const height = Number(window.innerHeight) ||
+                Number(document.documentElement && document.documentElement.clientHeight) ||
+                Number(document.body && document.body.clientHeight) ||
+                Number(window.screen && window.screen.height) || 0;
+
+            if(width > 0 && height > 0){
+                window.screen_width = width;
+                window.screen_height = height;
+                loadApp();
+            }
             else{
                 setTimeout(checkReady,100)
             }

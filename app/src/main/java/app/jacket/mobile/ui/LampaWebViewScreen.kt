@@ -55,6 +55,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val LAMPA_ORIGIN = "http://127.0.0.1:9118"
 private const val LAMPA_ASSET_PREFIX = "/app/"
@@ -73,6 +74,7 @@ fun LampaWebViewScreen(
 ) {
     val context = LocalContext.current
     val playerOpen = remember { mutableStateOf(false) }
+    val initialLampaLoadStarted = remember(context) { AtomicBoolean(false) }
     val webViewReference = remember { mutableStateOf<WebView?>(null) }
     val pendingExternalPlaybackSession = remember { mutableStateOf<String?>(null) }
     val externalPlayerLauncher = rememberLauncherForActivityResult(
@@ -206,7 +208,7 @@ fun LampaWebViewScreen(
                         onBootStatus("Lampa: документ загружен, ожидается инициализация JavaScript")
                         LampacRuntimeState.appendLog("Lampa WebView: главный документ загружен; проверяем состояние загрузчика.")
                         view?.evaluateJavascript(
-                            "(function(){var s=document.querySelector('.lp-status');var p=document.querySelector('.lp-step');return JSON.stringify({appready:!!window.appready,prepared:!!window.prepared_app,step:p?p.textContent:'',status:s?s.textContent:'',welcome:!!document.querySelector('.welcome')});})()"
+                            "(function(){var s=document.querySelector('.lp-status');var p=document.querySelector('.lp-step');return JSON.stringify({appready:!!window.appready,prepared:!!window.prepared_app,step:p?p.textContent:'',status:s?s.textContent:'',welcome:!!document.querySelector('.welcome'),innerWidth:window.innerWidth,innerHeight:window.innerHeight,clientWidth:document.documentElement?document.documentElement.clientWidth:0,clientHeight:document.documentElement?document.documentElement.clientHeight:0,screenWidth:window.screen?window.screen.width:0,screenHeight:window.screen?window.screen.height:0,hasLampa:!!window.Lampa,hasListener:!!(window.Lampa&&window.Lampa.Listener)});})()"
                         ) { snapshot ->
                             if (!snapshot.isNullOrBlank() && snapshot != "null") {
                                 LampacRuntimeState.appendLog("Lampa JS boot snapshot: $snapshot")
@@ -282,7 +284,6 @@ fun LampaWebViewScreen(
                 }
             }
 
-            loadUrl("$LAMPA_ORIGIN/app/index.html")
         }
     }
 
@@ -334,7 +335,33 @@ fun LampaWebViewScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
-            factory = { webView },
+            factory = { view ->
+                view.addOnLayoutChangeListener { changedView, left, top, right, bottom, _, _, _, _ ->
+                    val measuredWidth = right - left
+                    val measuredHeight = bottom - top
+                    if (measuredWidth > 0 && measuredHeight > 0 &&
+                        initialLampaLoadStarted.compareAndSet(false, true)
+                    ) {
+                        LampacRuntimeState.appendLog(
+                            "Lampa WebView: первый запуск после измерения экрана ${measuredWidth}x${measuredHeight}."
+                        )
+                        changedView.post {
+                            (changedView as? WebView)?.loadUrl("$LAMPA_ORIGIN/app/index.html")
+                        }
+                    }
+                }
+                view.post {
+                    if (view.width > 0 && view.height > 0 &&
+                        initialLampaLoadStarted.compareAndSet(false, true)
+                    ) {
+                        LampacRuntimeState.appendLog(
+                            "Lampa WebView: запуск после измерения экрана ${view.width}x${view.height}."
+                        )
+                        view.loadUrl("$LAMPA_ORIGIN/app/index.html")
+                    }
+                }
+                view
+            },
             modifier = Modifier.fillMaxSize(),
             update = { it.requestFocus() }
         )
@@ -576,8 +603,10 @@ private fun interceptLampaAsset(
     }
 }
 
-private fun diagnosticUrl(uri: Uri): String =
-    "${uri.scheme}://${uri.host ?: "unknown"}${uri.path.orEmpty()}"
+private fun diagnosticUrl(uri: Uri): String {
+    val port = if (uri.port >= 0) ":${uri.port}" else ""
+    return "${uri.scheme}://${uri.host ?: "unknown"}$port${uri.path.orEmpty()}"
+}
 
 private fun isLocalLampaOrigin(uri: Uri): Boolean =
     uri.scheme.equals("http", true) &&
@@ -626,6 +655,7 @@ private class LampaAndroidBridge(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val nativeHttpBridge = LampaNativeHttpBridge(webView)
+    @Volatile private var lastReportedLampacPluginState: String? = null
 
     // Keep the methods directly on AndroidJS: WebView discovers @JavascriptInterface
     // methods on this concrete bridge object through reflection.
@@ -643,6 +673,22 @@ private class LampaAndroidBridge(
 
     @JavascriptInterface
     fun appVersion(): String = "Lampa-${BuildConfig.VERSION_NAME}-${BuildConfig.VERSION_CODE}"
+
+    @JavascriptInterface
+    fun isLampacRunning(): Boolean =
+        LampacRuntimeState.state.value.phase == app.jacket.mobile.lampac.LampacRuntimePhase.RUNNING
+
+    @JavascriptInterface
+    fun setLampacState(state: String?) {
+        val safeState = when (state) {
+            "stopped", "connecting", "connected", "unavailable" -> state
+            else -> "unknown"
+        }
+        if (lastReportedLampacPluginState != safeState) {
+            lastReportedLampacPluginState = safeState
+            LampacRuntimeState.appendLog("Интеграция Lampac: $safeState")
+        }
+    }
 
     @JavascriptInterface
     fun setPlayerOpen(isOpen: Boolean) {

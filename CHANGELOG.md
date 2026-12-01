@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.76
+- Start the embedded Lampa WebView only after it has a measured, non-zero viewport; add viewport fallbacks to Lampa bootstrap.
+- Gate Lampac bootstrap requests on native server state to avoid connection-refused retry storms while Lampac is stopped.
+- Include the loopback port and viewport metrics in startup diagnostics; add native Lampac plugin-state reporting.
+
 ## 3.0.75
 - Add WebView/Lampa startup diagnostics: JavaScript console errors, loading progress, local resource 404s, HTTP errors and a boot-timeout recovery dialog.
 - Add an on-screen diagnostic journal with a manual Lampa reload action.

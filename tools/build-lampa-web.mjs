@@ -340,6 +340,15 @@ await writeFile(
 const appJs = await readFile(path.join(outputRoot, "app.js"));
 const css = await readFile(path.join(outputRoot, "css", "app.css"));
 const builtAppJs = appJs.toString("utf8");
+const onceInitOffsets = [];
+let onceInitSearchOffset = 0;
+while ((onceInitSearchOffset = builtAppJs.indexOf("onceInit", onceInitSearchOffset)) >= 0) {
+  onceInitOffsets.push(onceInitSearchOffset);
+  onceInitSearchOffset += "onceInit".length;
+}
+console.log("[Lampa boot diagnostics] onceInit occurrences in built app.js:", onceInitOffsets.length);
+console.log("[Lampa boot diagnostics] generated app.js line 9453:",
+  builtAppJs.split(String.fromCharCode(10))[9452] || "<line absent; source is not app.js line 9453>");
 if (!builtAppJs.includes("AndroidJS.openExternalPlayer")) {
   throw new Error("The upstream Android player handoff is missing from the Lampa bundle");
 }

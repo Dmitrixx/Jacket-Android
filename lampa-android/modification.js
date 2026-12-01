@@ -22,7 +22,28 @@
             reportLampacState('connected');
             return;
         }
+
+        // New Android hosts expose the actual embedded-server state. Do not
+        // hit a stopped loopback server until the user starts Lampac.
+        if (window.AndroidJS && typeof AndroidJS.isLampacRunning === 'function') {
+            var running = false;
+            try {
+                running = AndroidJS.isLampacRunning() === true;
+            } catch (error) {
+                running = false;
+            }
+            if (!running) {
+                reportLampacState('stopped');
+                retryTimer = window.setTimeout(function () {
+                    retryTimer = null;
+                    loadLampacPlugin();
+                }, 5000);
+                return;
+            }
+        }
+
         reportLampacState('connecting');
+        retryTimer = null;
 
         var script = document.createElement('script');
         script.async = true;
@@ -38,7 +59,10 @@
             script.remove();
             attempts += 1;
             if (attempts < 120) {
-                retryTimer = window.setTimeout(loadLampacPlugin, 5000);
+                retryTimer = window.setTimeout(function () {
+                    retryTimer = null;
+                    loadLampacPlugin();
+                }, 5000);
             } else {
                 reportLampacState('unavailable');
             }
