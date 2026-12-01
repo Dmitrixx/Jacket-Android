@@ -331,6 +331,34 @@ class LampacRuntimeService : Service() {
                 )
             }
 
+            val gstPluginPatch = runCatching {
+                withContext(Dispatchers.IO) {
+                    LampacGStreamerPluginCompatibilityPatches.apply(
+                        File(host.debianRootfsDir, "opt/lampac")
+                    )
+                }
+            }
+            gstPluginPatch.onSuccess { report ->
+                when {
+                    report.updatedFiles > 0 ->
+                        LampacRuntimeState.appendLog(
+                            "GStreamer: включён выбор аудиодорожек в панели плеера Lampa; торрент-метаданные сохранены."
+                        )
+                    report.alreadyPatchedFiles > 0 ->
+                        LampacRuntimeState.appendLog(
+                            "GStreamer: интеграция выбора аудиодорожек с плеером Lampa уже установлена."
+                        )
+                    report.filesFound == 0 ->
+                        LampacRuntimeState.appendLog(
+                            "GStreamer: plugins/gst.js не найден; интеграция аудиодорожек не применена."
+                        )
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "GStreamer: не удалось подготовить аудиодорожки Lampa (${error.javaClass.simpleName}: ${error.message ?: "без подробностей"})."
+                )
+            }
+
             // Existing installs keep their original init.conf across APK updates.
             // Apply the safe Android module profile before launching Core.dll.
             LampacRuntimeState.appendLog("Этап 3/5: применяем Android-профиль и проверяем init.conf.")
