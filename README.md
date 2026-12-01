@@ -6,7 +6,7 @@ A personal Android and Android TV shell for the complete upstream Lampa web appl
 
 - Complete upstream Lampa source pinned in third_party/lampa-source.
 - Complete Lampac NextGen source pinned in third_party/lampac-source.
-- Complete Lampa UI and its playback flow, built into private APK assets; the Android app sends online and torrent video streams (resolved through TorrServer/GStreamer) to the system external-player chooser by default, with HTML5 fallback when no compatible player is installed.
+- Complete upstream Lampa playback and player settings. The `Android` option uses the native Android player bridge and playlist-aware external-player integrations; the `Встроенный` option keeps playback in Lampa's original HTML5 player.
 - Official full Lampac release archive, checksum-verified and extracted without filtering module files.
 - App-private ARM64/ARMv7 Debian Forky-slim PRoot runtime with a matching .NET 10 build, Chromium/Google Chrome, FFmpeg, GStreamer and the dependencies used by the upstream Lampac image.
 - Installer removes the OCI download-layer cache after Debian is installed and omits unused development-header packages; all Lampac modules and runtime dependencies are retained.
@@ -33,7 +33,7 @@ A personal Android and Android TV shell for the complete upstream Lampa web appl
 
 The server data, providers and init.conf are stored in the app-private directory and survive APK upgrades.
 
-The embedded WebView identifies itself with a private `Lampa-Android` marker. The build suppresses the upstream Android-APK recommendation only inside this installed wrapper; browser and Media Station X users continue to see the original recommendation.
+The WebView uses the same `lampa_client` platform marker as the official Lampa Android client, plus a private `Lampa-Android/1` marker for this wrapper's native bridge. This enables Lampa's original Android player settings for online video, IPTV and torrents. Browser and Media Station X users are unaffected.
 
 
 ## Updating
