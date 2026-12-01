@@ -5,8 +5,8 @@
 The app contains the complete upstream Lampa web client and a minimal Android WebView host. Lampac NextGen runs as a local .NET 10 process inside an app-private Debian OCI root filesystem. The installer selects ARM64 or ARMv7 from the running Android process ABI; ARM64 uses Debian Forky, while ARMv7 uses the explicit `arm32v7/debian:13-slim` image (Debian Trixie, `armhf`). The installed dpkg architecture is verified before an existing rootfs is reused, so an incompatible `armel` container is rebuilt with the user's Lampac configuration migrated.
 
 - Lampa UI: third_party/lampa-source, compiled into APK assets.
-- Lampac source: third_party/lampac-source, pinned to the commit for release 1.90.2.
-- Runtime payload: official full lampac-nextgen.zip release asset, checksum-verified before extraction.
+- Lampac compatibility source snapshot: third_party/lampac-source, pinned to release 1.90.2; runtime installs and updates resolve the latest stable full release from the official GitHub API (1.91.1 as of 2026-12-01).
+- Runtime payload: official full lampac-nextgen.zip release asset; version, size and GitHub-published SHA-256 are resolved from release metadata and verified before extraction.
 - Local endpoint: http://127.0.0.1:9118.
 - PRoot OCI alias: lampac-debian; the app does not overwrite or remove another Debian container.
 - Runtime data and init.conf: filesDir/lampac, preserved across app upgrades.
