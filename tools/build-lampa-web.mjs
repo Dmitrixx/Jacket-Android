@@ -211,7 +211,7 @@ const embeddedAndroidShellCompatibility = {
                 !(Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0)) &&
                 selectedItem && selectedItem.timeline) {
                 externalData.timeline = Object.assign({}, selectedItem.timeline);
-            }`
+            }
 
             // Keep original JS objects/callbacks in WebView; Android receives only serializable metadata.
             window.__lampaAndroidExternalPlaybackData = externalData;
