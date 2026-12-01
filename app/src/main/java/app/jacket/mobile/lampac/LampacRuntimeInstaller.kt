@@ -258,7 +258,8 @@ private object LampacZipInstaller {
     private const val MAX_FILES = 120_000
     private const val MAX_UNCOMPRESSED_BYTES = 10L * 1024L * 1024L * 1024L
     private const val MAX_ENTRY_BYTES = 512L * 1024L * 1024L
-    private const val RESERVED_BYTES = 256L * 1024L * 1024L
+    // Keep 128 MiB free for filesystem metadata and runtime overhead on low-storage Android TV devices.
+    private const val RESERVED_BYTES = 128L * 1024L * 1024L
     private const val MARKER_FILE = ".lampa-lampac-version"
 
     suspend fun install(
