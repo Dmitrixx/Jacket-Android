@@ -239,7 +239,7 @@ fun LampacProfessionalSettingsDialog(
                         Text("Профессиональное управление Lampac", fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Единая панель init.conf • проверка данных • резервные копии",
+                            "Управление сервером с пульта • настройки • резервные копии • диагностика",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -258,31 +258,40 @@ fun LampacProfessionalSettingsDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
-                        modifier = Modifier.focusRequester(tabsFocusRequester),
+                    OutlinedButton(
+                        modifier = Modifier.focusRequester(tabsFocusRequester).heightIn(min = 52.dp),
                         onClick = {
                             if (selectedTab != "config" || snapshot == null || error != null) loadConfig()
                             selectedTab = "config"
                         }
                     ) {
                         Text(
-                            if (selectedTab == "config") "● Настройки" else "Настройки",
+                            if (selectedTab == "config") "● НАСТРОЙКИ" else "НАСТРОЙКИ",
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                    TextButton(onClick = { selectedTab = "backups" }) {
+                    OutlinedButton(
+                        modifier = Modifier.heightIn(min = 52.dp),
+                        onClick = { selectedTab = "backups" }
+                    ) {
                         Text(
-                            if (selectedTab == "backups") "● Резервные копии" else "Резервные копии",
+                            if (selectedTab == "backups") "● РЕЗЕРВНЫЕ КОПИИ" else "РЕЗЕРВНЫЕ КОПИИ",
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                    TextButton(onClick = { selectedTab = "diagnostics" }) {
+                    OutlinedButton(
+                        modifier = Modifier.heightIn(min = 52.dp),
+                        onClick = { selectedTab = "diagnostics" }
+                    ) {
                         Text(
-                            if (selectedTab == "diagnostics") "● Диагностика" else "Диагностика",
+                            if (selectedTab == "diagnostics") "● ДИАГНОСТИКА" else "ДИАГНОСТИКА",
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -374,11 +383,11 @@ fun LampacProfessionalSettingsDialog(
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .width(if (LocalConfiguration.current.screenWidthDp < 600) 120.dp else 188.dp)
+                                    .width(if (LocalConfiguration.current.screenWidthDp < 600) 156.dp else 224.dp)
                                     .fillMaxHeight()
                                     .verticalScroll(rememberScrollState())
                                     .focusGroup(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 categories.forEachIndexed { index, category ->
                                     val focusModifier = if (index == 0) {
@@ -387,6 +396,7 @@ fun LampacProfessionalSettingsDialog(
                                     OutlinedButton(
                                         modifier = focusModifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 64.dp)
                                             .onFocusChanged { state ->
                                                 if (state.isFocused && selectedCategory != category) {
                                                     selectedCategory = category
@@ -401,12 +411,14 @@ fun LampacProfessionalSettingsDialog(
                                         ) {
                                             Text(
                                                 if (selectedCategory == category) "● $category" else category,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (selectedCategory == category) FontWeight.Bold else FontWeight.Medium,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
                                             Text(
-                                                "${categoryCounts[category] ?: 0} разделов",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                "${categoryCounts[category] ?: 0} настроек",
+                                                style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -423,12 +435,29 @@ fun LampacProfessionalSettingsDialog(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    "Параметры: $selectedCategory",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    lampacCategoryDisplayName(selectedCategory),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "Найдено разделов: ${matchingKeys.size}. Переключай разделы слева пультом; текстовые значения открываются отдельным окном по кнопке «Изменить».",
+                                    lampacCategoryDescription(selectedCategory),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        "Пульт: ↑/↓ — выбрать раздел слева • OK — открыть или изменить • ←/→ — перейти между списком и настройками",
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    "Найдено настроек: ${matchingKeys.size}. Изменения пока не записаны на сервер — нажмите «Сохранить» внизу.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -470,9 +499,10 @@ fun LampacProfessionalSettingsDialog(
                                     ) {
                                         matchingKeys.forEach { key ->
                                             val value = root.opt(key)
+                                            val displayName = lampacConfigDisplayName(key)
                                             when (value) {
                                                 is JSONObject -> JsonObjectSetting(
-                                                    title = key,
+                                                    title = displayName,
                                                     value = value,
                                                     path = listOf(key),
                                                     depth = 0,
@@ -482,7 +512,7 @@ fun LampacProfessionalSettingsDialog(
                                                     }
                                                 )
                                                 is JSONArray -> JsonArraySetting(
-                                                    title = key,
+                                                    title = displayName,
                                                     value = value,
                                                     path = listOf(key),
                                                     onChange = { path, newValue ->
@@ -490,7 +520,7 @@ fun LampacProfessionalSettingsDialog(
                                                     }
                                                 )
                                                 else -> JsonScalarSetting(
-                                                    title = key,
+                                                    title = displayName,
                                                     value = value,
                                                     path = listOf(key),
                                                     depth = 0,
@@ -1061,10 +1091,16 @@ private fun JsonScalarSetting(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = (depth * 10).dp, top = 3.dp, bottom = 3.dp),
+                .heightIn(min = 56.dp)
+                .padding(start = (depth * 10).dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, modifier = Modifier.weight(1f))
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
             Switch(checked = current, onCheckedChange = { onChange(path, it) })
         }
     } else {
@@ -1095,7 +1131,8 @@ private fun JsonScalarSetting(
                         maxLines = 2
                     )
                 }
-                TextButton(
+                OutlinedButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         draft = current?.toString().orEmpty()
                         validationError = null
@@ -1275,6 +1312,52 @@ private fun updateLampacJsonValue(
     }
     parent.put(path.last(), newValue)
     return root.toString(2)
+}
+
+private fun lampacCategoryDisplayName(category: String): String = when (category) {
+    "Все" -> "Все параметры Lampac"
+    "Провайдеры" -> "Онлайн-провайдеры"
+    "Прокси" -> "Прокси и маршрутизация"
+    "Торренты" -> "Торренты и TorrServer"
+    "Видео" -> "Видео и обработка потока"
+    "Безопасность" -> "Безопасность и доступ"
+    "Производительность" -> "Производительность"
+    "Система" -> "Система и запуск"
+    else -> category
+}
+
+private fun lampacCategoryDescription(category: String): String = when (category) {
+    "Все" -> "Полный список параметров init.conf. Категории слева помогают быстро найти нужный раздел."
+    "Провайдеры" -> "Настройки онлайн-источников, их авторизации, качества и поведения."
+    "Прокси" -> "Прокси-профили, правила маршрутизации запросов и настройки зеркал."
+    "Торренты" -> "TorrServer, JacRed и параметры поиска и подключения к торрент-источникам."
+    "Видео" -> "Chromium, GStreamer, обработка HLS/fMP4, аппаратное ускорение и совместимость кодеков."
+    "Безопасность" -> "Параметры защиты, фильтрации запросов и учётных данных."
+    "Производительность" -> "Пулы, память, сборка мусора и нагрузка фоновых задач."
+    "Система" -> "Сетевой интерфейс, список загружаемых модулей и параметры запуска сервера."
+    else -> "Выберите параметр справа. Для изменения нажмите OK."
+}
+
+private fun lampacConfigDisplayName(key: String): String = when (key.lowercase()) {
+    "basemodule" -> "Модули и загрузка"
+    "listen" -> "Сетевой интерфейс"
+    "globalproxy" -> "Глобальные прокси"
+    "proxy" -> "Прокси"
+    "cub" -> "Зеркала CUB"
+    "torrserver" -> "TorrServer"
+    "jacred" -> "JacRed"
+    "gst" -> "GStreamer"
+    "chromium" -> "Chromium и браузер"
+    "waf" -> "Защита WAF"
+    "accsdb" -> "База авторизаций"
+    "pool" -> "Пулы задач"
+    "lowmemorymode" -> "Режим экономии памяти"
+    "gc" -> "Сборка мусора"
+    "openstat" -> "Статистика"
+    "lampaweb" -> "Веб-интерфейс Lampa"
+    else -> key.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
+        .replace('_', ' ')
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }
 
 private fun lampacConfigCategory(key: String): String = when (key.lowercase()) {
