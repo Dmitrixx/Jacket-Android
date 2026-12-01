@@ -1017,6 +1017,19 @@ private class LampaAndroidBridge(
         val playlistPlayerIntents = (justPlusIntents + vimuIntents + mxIntents +
             dddIntents + uplayerIntents + media3Intents)
             .distinctBy { it.component?.packageName ?: it.getPackage() }
+
+        // A generic video/* activity receives only the current URL. It cannot
+        // continue the Lampa episode queue, so returning true here would silently
+        // break manual/automatic episode switching. Let the JS bridge fall back
+        // to Lampa's own PlayerPlaylist-backed HTML5 player instead.
+        if (playlistUris.size > 1 && playlistPlayerIntents.isEmpty()) {
+            LampacRuntimeState.appendLog(
+                "Внешний плеер: нет установленного плеера с поддержкой очереди серий; " +
+                    "переключение серий останется во встроенном плеере Lampa."
+            )
+            return false
+        }
+
         val availablePackages = (
             handlers.map { it.activityInfo.packageName } +
                 playlistPlayerIntents.mapNotNull { it.component?.packageName ?: it.getPackage() }
@@ -1050,8 +1063,9 @@ private class LampaAndroidBridge(
                 it.component?.packageName ?: it.getPackage()
             }
         val selectedIntent = if (playlistUris.size > 1) {
+            // Never launch a generic single-URL activity for a multi-episode
+            // session. A queue-capable target is required to preserve next/prev.
             queueIntentForPreferred ?: firstQueueIntent
-                ?: fallbackPackage?.let { Intent(playerIntent).apply { setPackage(it) } }
         } else {
             queueIntentForPreferred
                 ?: fallbackPackage?.let { packageName ->
@@ -1071,12 +1085,6 @@ private class LampaAndroidBridge(
                 "Внешний плеер: передано серий — ${playlistUris.size}, " +
                     "текущая серия — ${playlistCurrentIndex + 1}."
             )
-            if (playlistPlayerIntents.isEmpty()) {
-                LampacRuntimeState.appendLog(
-                    "Внешний плеер: не найдено установленного плеера с API очереди серий. " +
-                        "Обычный video/* плеер может открыть только текущую серию."
-                )
-            }
         } else {
             LampacRuntimeState.appendLog(
                 "Внешний плеер: Lampa передала одну ссылку; список серий не обнаружен."
