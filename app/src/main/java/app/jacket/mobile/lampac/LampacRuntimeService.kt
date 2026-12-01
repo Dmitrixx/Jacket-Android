@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -524,6 +525,55 @@ class LampacRuntimeService : Service() {
      * CDN failures. Diagnostics are written to the visible Lampac runtime log.
      */
     private suspend fun verifyProviderRegistration() = withContext(Dispatchers.IO) {
+        // Report which dynamic assemblies were actually compiled and registered.
+        // A healthy /version endpoint alone does not prove the Lampa modules loaded.
+        val buildInfo = readLoopbackDiagnostic("/version?type=build")
+        val loadedModules = buildInfo?.let { raw ->
+            runCatching {
+                val modules = JSONObject(raw)
+                    .optJSONObject("assemblies")
+                    ?.optJSONArray("modules")
+                    ?: JSONArray()
+                (0 until modules.length())
+                    .mapNotNull { modules.optJSONObject(it)?.optString("name")?.takeIf(String::isNotBlank) }
+                    .toSet()
+            }.getOrNull()
+        }
+        if (loadedModules == null) {
+            LampacRuntimeState.appendLog(
+                "Lampac: не удалось прочитать реестр модулей из /version?type=build."
+            )
+        } else {
+            val expected = listOf(
+                "LampaWeb", "Catalog", "Tracks", "Sync", "TimeCode",
+                "GStreamer", "TorrServer", "CubProxy", "TmdbProxy",
+                "Online", "SISI", "JacRed", "AdminPanel"
+            )
+            val missing = expected.filterNot(loadedModules::contains)
+            LampacRuntimeState.appendLog(
+                "Lampac: загружено модулей ${loadedModules.size}; " +
+                    "LampaWeb/Catalog/Tracks/Sync/GStreamer/TorrServer проверены. " +
+                    "Нет в реестре: ${missing.joinToString().ifBlank { "нет" }}."
+            )
+            LampacRuntimeState.appendLog(
+                "Lampac modules: ${loadedModules.sorted().joinToString()}"
+            )
+        }
+
+        // Probe the real GET routes used by the Lampa plugin loader. Include
+        // Allow/Server headers so 404/405 can be attributed to a module or method.
+        listOf(
+            "/lampainit.js",
+            "/privateinit.js",
+            "/catalog.js",
+            "/tracks.js",
+            "/sync.js",
+            "/gst.js",
+            "/ts/gst/echo"
+        ).forEach { endpoint ->
+            LampacRuntimeState.appendLog(probeLoopbackEndpoint(endpoint))
+        }
+
         // Filmix is optional in the TV module selector. Do not emit a false
         // startup warning when the user intentionally excluded it in SkipModules
         // (or excluded its OnlinePaid parent group).
@@ -562,15 +612,39 @@ class LampacRuntimeService : Service() {
                 LampacRuntimeState.appendLog("Не удалось разобрать список провайдеров Lampac.")
             }
         }
+    }
 
-        val bootstrap = readLoopbackDiagnostic("/lampainit.js")
-        when {
-            bootstrap == null ->
-                LampacRuntimeState.appendLog("Lampa bootstrap /lampainit.js недоступен.")
-            bootstrap.contains("/online.js") ->
-                LampacRuntimeState.appendLog("Клиентский bootstrap содержит плагин /online.js.")
-            else ->
-                LampacRuntimeState.appendLog("В /lampainit.js нет /online.js: модуль Online не добавлен в клиент.")
+    private fun probeLoopbackEndpoint(path: String): String {
+        val connection = runCatching {
+            (URL("http://127.0.0.1:9118$path").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 2_000
+                readTimeout = 3_000
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Lampa-Android/${BuildConfig.VERSION_NAME}")
+            }
+        }.getOrNull() ?: return "Lampac route probe $path: connection could not be created"
+
+        return try {
+            val status = connection.responseCode
+            val allow = connection.getHeaderField("Allow").orEmpty().ifBlank { "-" }
+            val server = connection.getHeaderField("Server").orEmpty().ifBlank { "-" }
+            val contentType = connection.contentType.orEmpty().ifBlank { "-" }
+            val preview = if (status >= 400) {
+                runCatching {
+                    (connection.errorStream ?: connection.inputStream)
+                        .bufferedReader(Charsets.UTF_8)
+                        .use { it.readText().take(180).replace("\\n", " ").replace("\\r", " ") }
+                }.getOrDefault("")
+            } else {
+                ""
+            }
+            "Lampac route probe GET $path -> HTTP $status; Allow=$allow; Server=$server; Type=$contentType" +
+                if (preview.isNotBlank()) "; body=$preview" else ""
+        } catch (error: Exception) {
+            "Lampac route probe GET $path failed: ${error.javaClass.simpleName}: ${safeMessage(error)}"
+        } finally {
+            connection.disconnect()
         }
     }
 
