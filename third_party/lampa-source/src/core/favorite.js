@@ -5,6 +5,7 @@ import Account from './account/account'
 import ContentRows from './content_rows'
 import Lang from './lang'
 import Utils from '../utils/utils'
+import onceInit from '../utils/once_init'
 import Notices from '../interaction/notice/notice'
 import Timeline from '../interaction/timeline'
 import CardModule from '../interaction/card/module/module'
@@ -421,7 +422,7 @@ function historyActivity(){
 export default {
     historyActivity,
     listener,
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     check:cloud,
     add,
     remove,

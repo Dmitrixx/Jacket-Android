@@ -13,6 +13,7 @@ import DeviceInput from '../device_input'
 import ParentalControl from '../parental_control'
 import Editor from './editor'
 import Utils from '../../utils/utils'
+import onceInit from '../../utils/once_init'
 import Router from '../../core/router'
 import Favorite from '../../core/favorite'
 
@@ -501,7 +502,7 @@ function render(){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     render,
     ready,
     toggle,

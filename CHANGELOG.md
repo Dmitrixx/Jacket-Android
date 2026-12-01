@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.78
+- Fix the Lampa startup crash caused by a circular module dependency when Utils.onceInit was accessed during module evaluation.
+- Move the once-only initializer into a dependency-free helper and migrate all active Lampa call sites; add a build-time guard against regression.
+
 ## 3.0.77
 - Correct the Compose AndroidView factory to attach delayed Lampa loading to the actual WebView instance.
 

@@ -4,6 +4,7 @@ import Socket from '../socket'
 import Api from './api'
 import Arrays from '../../utils/arrays'
 import Utils from '../../utils/utils'
+import onceInit from '../../utils/once_init'
 import WebWorker from '../../utils/worker'
 import Platform from '../platform'
 import Listener from './listener'
@@ -541,7 +542,7 @@ function sync(callback){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     push,
     update,
     clear,

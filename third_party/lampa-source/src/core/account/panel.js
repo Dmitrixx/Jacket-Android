@@ -8,6 +8,7 @@ import Bookmarks from './bookmarks'
 import Profile from './profile'
 import Backup from './backup'
 import Utils from '../../utils/utils'
+import onceInit from '../../utils/once_init'
 import Manifest from '../manifest'
 import Api from './api'
 import Timeline from './timeline'
@@ -145,6 +146,6 @@ function render(body){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     render
 }

@@ -340,6 +340,9 @@ await writeFile(
 const appJs = await readFile(path.join(outputRoot, "app.js"));
 const css = await readFile(path.join(outputRoot, "css", "app.css"));
 const builtAppJs = appJs.toString("utf8");
+if (/\\bUtils\\.onceInit\\s*\\(/.test(builtAppJs)) {
+  throw new Error("A module still calls Utils.onceInit at top level; this can reintroduce a circular initialization crash");
+}
 const onceInitOffsets = [];
 let onceInitSearchOffset = 0;
 while ((onceInitSearchOffset = builtAppJs.indexOf("onceInit", onceInitSearchOffset)) >= 0) {

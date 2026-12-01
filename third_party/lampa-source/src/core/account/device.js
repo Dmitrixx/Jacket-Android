@@ -1,5 +1,6 @@
 import Api from './api'
 import Utils from '../../utils/utils'
+import onceInit from '../../utils/once_init'
 import Storage from '../storage/storage'
 import Template from '../../interaction/template'
 import Manifest from '../manifest'
@@ -364,7 +365,7 @@ function manual(callback){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     login,
     manual,
     opener,

@@ -2,6 +2,7 @@ import Permit from './permit'
 import Api from './api'
 import Arrays from '../../utils/arrays'
 import Utils from '../../utils/utils'
+import onceInit from '../../utils/once_init'
 import Listener from './listener'
 import Storage from '../storage/storage'
 import Template from '../../interaction/template'
@@ -211,7 +212,7 @@ function select(callback){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     update,
     check,
     select,

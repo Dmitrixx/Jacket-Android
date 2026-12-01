@@ -2,6 +2,7 @@ import Template from './template'
 import Storage from '../core/storage/storage'
 import Socket from '../core/socket'
 import Utils from '../utils/utils'
+import onceInit from '../utils/once_init'
 import Account from '../core/account/account'
 import Subscribe from '../utils/subscribe'
 import Activity from './activity/activity'
@@ -359,7 +360,7 @@ function format(params){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     read,
     listener,
     render,

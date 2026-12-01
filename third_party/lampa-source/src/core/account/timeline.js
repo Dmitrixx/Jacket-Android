@@ -3,6 +3,7 @@ import Permit from './permit'
 import Storage from '../storage/storage'
 import Timeline from '../../interaction/timeline'
 import Utils from '../../utils/utils'
+import onceInit from '../../utils/once_init'
 import Arrays from '../../utils/arrays'
 import Socket from '../socket'
 import WebWorker from '../../utils/worker'
@@ -265,7 +266,7 @@ function sync(callback){
 }
 
 export default {
-    init: Utils.onceInit(init),
+    init: onceInit(init),
     update,
     sync
 }
