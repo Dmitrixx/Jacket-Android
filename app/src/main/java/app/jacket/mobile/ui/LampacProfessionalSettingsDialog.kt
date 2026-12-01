@@ -1245,7 +1245,8 @@ private fun JsonArraySetting(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(
+            OutlinedButton(
+                modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
                     draft = value.toString(2)
                     validationError = null
