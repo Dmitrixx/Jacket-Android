@@ -258,6 +258,25 @@ function start(data){
     if (sourceId === playerSourcePath) {
       // Lampa defaults Android devices to Android.openPlayer(), not to the final
       // fallback branch below. Route this actual default branch through our host bridge.
+      // Make the Lampa per-content player selector authoritative on Android.
+      // A stale runas/data.launch_player value must not silently send playback to WebView.
+      const originalPlayerPreference = `    if(data.launch_player) launch_player = data.launch_player
+
+`;
+      const patchedPlayerPreference = `    if(data.launch_player) launch_player = data.launch_player
+
+    const configuredPlayer = Storage.field(player_need);
+    if (Platform.is('android') && (configuredPlayer === 'android' || configuredPlayer === 'lampa' || configuredPlayer === 'inner')) {
+        launch_player = configuredPlayer;
+        console.log('[Project Kino] player selector', player_need, configuredPlayer);
+    }
+
+`;
+      if (code.split(originalPlayerPreference).length !== 2) {
+        throw new Error("The Lampa player preference block changed; review Android player routing");
+      }
+      code = code.replace(originalPlayerPreference, patchedPlayerPreference);
+
       const upstreamAndroidLaunch = `            Android.openPlayer(data.url, data)
 
             listener.send('external',data)`;
@@ -369,6 +388,8 @@ function start(data){
       }
       code = code.replace(upstreamAndroidLaunch, externalAndroidLaunch);
       androidExternalHandoffPatched =
+        code.includes("const configuredPlayer = Storage.field(player_need)") &&
+        code.includes("launch_player = configuredPlayer") &&
         code.includes("AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))") &&
         code.includes("entry.sourceIndex === sourceCurrentIndex") &&
         code.includes("externalData.currentIndex = selectedIndex") &&
