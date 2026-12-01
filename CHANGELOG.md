@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.68 — Lampa 3.4.9 and TV-first Lampac controls
+
+- Synchronize the embedded Lampa source to upstream commit `d5e729f76a37d440aabb2964300da93c3fc67336` (upstream app version 3.4.9, CSS 3.4.8).
+- Refresh the bundled web build identity to report Lampa 3.4.9.
+- Improve the professional Lampac settings panel for Android TV: larger D-pad targets, clearer category names and descriptions, visible remote-control hints and larger switch/edit controls.
+- Keep the underlying `init.conf` keys and values unchanged; friendly names are presentation-only, and existing backup/diagnostic/save behavior is retained.
+- Keep Lampac release updates on the official GitHub release metadata path, with the existing SHA-256 verification before installation.
+
 ## 3.0.67 — Restore the native Lampa HTTP bridge
 
 - Implement the upstream `AndroidJS.httpReq(json, requestId)`, `getResp(requestId)` and binary-body capability methods required by Lampa and Lampac extensions.
