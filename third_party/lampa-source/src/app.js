@@ -62,7 +62,6 @@ import InteractionMain from './interaction/items/old/main'
 import InteractionCategory from './interaction/items/old/category'
 import InteractionLine from './interaction/items/old/line'
 import Status from './utils/status'
-import LangChoice from './interaction/lang'
 import Extensions from './interaction/extensions/extensions'
 import Iframe from './interaction/iframe'
 import Parser from './core/api/sources/parser'
@@ -202,11 +201,11 @@ Arrays.extend(window.lampa_settings,{
         // Удаленная конфигурация
         remote_configuration: false,
         // Друзья
-        friends: false
+        friends: true
     },
 
-    // Подключить другие языки интерфейса, по умолчанию только русский и английский
-    lang_use: true,
+    // This build ships Russian only; the language picker is removed.
+    lang_use: false,
 
     // Белая и пушистая лампа, для одобрения модерации
     white_use: false,
@@ -226,8 +225,8 @@ Arrays.extend(window.lampa_settings,{
     // Является ли приложение IPTV
     iptv: false,
 
-    // Показать ленту
-    feed: true,
+    // The upstream discovery feed is not part of this build.
+    feed: false,
 
     // Различные сервисы в приложении
     services: true,
@@ -858,59 +857,20 @@ function loadTask(){
  * Загрузка языка
  */
 function loadLang(){
-    let code = window.localStorage.getItem('language') || 'ru'
+    // Never inherit an English or third-party language selection from an older install.
+    Storage.set('language', 'ru', true)
+    Storage.set('tmdb_lang', 'ru', true)
 
     LoadingProgress.step(1)
-    
-    if(['ru','en'].indexOf(code) >= 0) loadTask()
-    else{
-        LoadingProgress.status('Loading language')
-
-        $.ajax({
-            url: (location.protocol == 'file:' || Platform.desktop() ? Manifest.github_lampa : './') + 'lang/' + code + '.js',
-            dataType: 'text',
-            timeout: 10000,
-            success: (data)=>{
-                try{
-                    let translate = {}
-
-                    eval((data + '').replace(/export default/g,'translate = ').trim())
-
-                    Lang.AddTranslation(code, translate)
-                }
-                catch(e){}
-
-                loadTask()
-            },
-            error: loadTask
-        })
-    }
+    loadTask()
 }
 
 /**
  * Первая загрузка приложения
  */
 function loadApp(){
-    prepareApp() // Готовим приложение
-
-    // Если язык уже установлен, то запускаем приложение
-    if(window.localStorage.getItem('language') || !window.lampa_settings.lang_use){
-        // Но сперва ожидаем не вызвали ли пользователь меню разработчика, затем подгружаем язык
-        developerApp(loadLang)
-    }
-    else{
-        // Иначе предлагаем выбрать язык
-        LangChoice.open((code)=>{
-            Storage.set('language', code, true)
-            Storage.set('tmdb_lang',code, true)
-
-            Keypad.disable()
-
-            loadLang()
-        })
-
-        Keypad.enable()
-    }
+    prepareApp()
+    developerApp(loadLang)
 }
 
 if(!window.fitst_load){
