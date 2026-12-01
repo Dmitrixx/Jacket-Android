@@ -17,6 +17,14 @@ import Tags from './utils/tags.js'
 import Settings from './utils/settings.js'
 
 function startPlugin() {
+    // This build intentionally removes social feeds, friend profiles and the
+    // community Shots feed. Lampac's client bootstrap may set feed=true, so
+    // use the native app's explicit friends feature policy as the stable guard.
+    var featureFlags = window.lampa_settings && window.lampa_settings.disable_features;
+    if (featureFlags && (featureFlags.friends === true || featureFlags.shots === true)) {
+        console.log('Lampa: community Shots module disabled by app policy');
+        return;
+    }
     window.plugin_shots_ready = true
 
     function init(){
