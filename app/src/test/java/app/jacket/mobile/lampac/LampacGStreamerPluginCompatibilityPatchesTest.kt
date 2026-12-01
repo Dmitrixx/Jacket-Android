@@ -14,7 +14,7 @@ class LampacGStreamerPluginCompatibilityPatchesTest {
                     delete item.torrent_hash;
                     var src = (p.url + '').replace(/&(preload|stat|m3u)/g, '&play');
                     item.url = account('/gst/start.m3u8?linkencode=' + encodeURIComponent(src));
-                    audioIndex: index || 0,
+            audioIndex: index || 0
         }
 
         function handlePlayerStart(e) {
