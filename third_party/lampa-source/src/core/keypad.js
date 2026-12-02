@@ -33,7 +33,10 @@ function disable(){
 }
 
 function isEnter(keycode){
-	return keycode == 13 || keycode == 29443 || keycode == 117 || keycode == 65385
+    // Android TV remotes may report OK as DPAD_CENTER (23), ENTER (66)
+    // or NUMPAD_ENTER (160) instead of DOM Enter (13).
+    return keycode == 13 || keycode == 23 || keycode == 66 || keycode == 160 ||
+        keycode == 29443 || keycode == 117 || keycode == 65385
 }
 
 function keyCode(e){
@@ -56,7 +59,7 @@ function keydownTrigger(e){
 	// Backspace, Space or clipboard shortcuts before WebView can deliver them.
 	let nativeTextInput = e.target && e.target.classList &&
 		e.target.classList.contains('lampa-android-text-input')
-	let lampaNavigationKeys = [4, 13, 27, 37, 38, 39, 40, 88, 461, 10009, 29443, 29460, 29461, 65376, 65385]
+	let lampaNavigationKeys = [4, 13, 23, 27, 37, 38, 39, 40, 66, 88, 160, 461, 10009, 29443, 29460, 29461, 65376, 65385]
 	if(nativeTextInput && lampaNavigationKeys.indexOf(keycode) < 0){
 		listener.send('keydown',{code: keycode, enabled, event: e})
 		time = Date.now()
