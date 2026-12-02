@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.87 — Projector ARM32 TLS verification
+- Remove the false-negative sentinel symbol check: the upstream PRoot build strips its final ELF symbol table.
+- Verify the actual packaged ARM32 PRoot PT_TLS segment instead; require Bionic-compatible alignment, aligned file offset and zero virtual-address skew.
+- Keep the explicit 64-byte SHF_TLS .tdata alignment and strict ELF validation; do not modify ELF program headers to conceal linker misalignment.
+
 ## 3.0.86 — Projector ARM32 TLS
 - Replace the ineffective C `__thread aligned(64)` marker with an explicit initialized `SHF_TLS .tdata` assembler section aligned to 64 bytes.
 - Force `_tls_align_dummy` into the ARM32 static PRoot link with `-Wl,-u,_tls_align_dummy`, so the TLS alignment sentinel cannot be discarded.
