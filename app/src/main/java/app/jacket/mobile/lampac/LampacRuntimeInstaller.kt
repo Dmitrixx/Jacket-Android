@@ -608,14 +608,14 @@ internal fun buildLampacOfflineDpkgCommand(command: String): String {
         ": > /tmp/lampa-dpkg-install.log; " +
         "exec 3>&1; exec >> /tmp/lampa-dpkg-install.log 2>&1; " +
         "echo '__LAMPAC_STAGE=proot-hardlink-divert-preflight'; " +
-        "probe_dir=/root/.lampa-proot-divert-preflight; " +
-        "rm -rf \"\\$probe_dir\"; mkdir -p \"\\$probe_dir/admin\"; " +
-        "printf '%s\\n' 'lampa-proot-divert-preflight' > \"\\$probe_dir/target\"; " +
-        "dpkg-divert --admindir=\"\\$probe_dir/admin\" --local --rename --divert \"\\$probe_dir/diverted\" --add \"\\$probe_dir/target\"; " +
-        "test -f \"\\$probe_dir/diverted\" && test ! -e \"\\$probe_dir/target\"; " +
-        "dpkg-divert --admindir=\"\\$probe_dir/admin\" --rename --divert \"\\$probe_dir/diverted\" --remove \"\\$probe_dir/target\"; " +
-        "test -f \"\\$probe_dir/target\" && test ! -e \"\\$probe_dir/diverted\"; " +
-        "rm -rf \"\\$probe_dir\"; " +
+        "rm -rf /root/.lampa-proot-divert-preflight; " +
+        "mkdir -p /root/.lampa-proot-divert-preflight/admin; " +
+        "printf '%s\\n' 'lampa-proot-divert-preflight' > /root/.lampa-proot-divert-preflight/target; " +
+        "dpkg-divert --admindir=/root/.lampa-proot-divert-preflight/admin --local --rename --divert /root/.lampa-proot-divert-preflight/diverted --add /root/.lampa-proot-divert-preflight/target; " +
+        "test -f /root/.lampa-proot-divert-preflight/diverted && test ! -e /root/.lampa-proot-divert-preflight/target; " +
+        "dpkg-divert --admindir=/root/.lampa-proot-divert-preflight/admin --rename --divert /root/.lampa-proot-divert-preflight/diverted --remove /root/.lampa-proot-divert-preflight/target; " +
+        "test -f /root/.lampa-proot-divert-preflight/target && test ! -e /root/.lampa-proot-divert-preflight/diverted; " +
+        "rm -rf /root/.lampa-proot-divert-preflight; " +
         "echo '__LAMPAC_STAGE=offline-systemd-diversions'; " +
         "rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; " +
         "lampa_divert_stub() { " +
