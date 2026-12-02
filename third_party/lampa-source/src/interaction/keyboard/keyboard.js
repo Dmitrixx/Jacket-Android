@@ -138,7 +138,7 @@ function Keyboard(params = {}){
             input.on('keyup',(e)=>{
                 if(time_focus + 1000 > Date.now()) return
 
-                let keys = [13,65376,29443,117,65385,461,27]
+                let keys = [13,23,66,160,65376,29443,117,65385,461,27]
                 let valu = input.val()
                 let cart = e.target.selectionStart
 
