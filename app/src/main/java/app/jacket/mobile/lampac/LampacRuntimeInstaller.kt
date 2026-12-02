@@ -604,7 +604,19 @@ internal fun buildLampacOfflineDpkgCommand(command: String): String {
     }
     return LAMPAC_OFFLINE_DPKG_ENV +
         "set -e; " +
-        "mkdir -p /var/lib/lampa-disabled-init /usr/bin /usr/sbin; " +
+        "mkdir -p /tmp /var/lib/lampa-disabled-init /usr/bin /usr/sbin; " +
+        ": > /tmp/lampa-dpkg-install.log; " +
+        "exec 3>&1; exec >> /tmp/lampa-dpkg-install.log 2>&1; " +
+        "echo '__LAMPAC_STAGE=proot-hardlink-divert-preflight'; " +
+        "probe_dir=/root/.lampa-proot-divert-preflight; " +
+        "rm -rf \"\\$probe_dir\"; mkdir -p \"\\$probe_dir/admin\"; " +
+        "printf '%s\\n' 'lampa-proot-divert-preflight' > \"\\$probe_dir/target\"; " +
+        "dpkg-divert --admindir=\"\\$probe_dir/admin\" --local --rename --divert \"\\$probe_dir/diverted\" --add \"\\$probe_dir/target\"; " +
+        "test -f \"\\$probe_dir/diverted\" && test ! -e \"\\$probe_dir/target\"; " +
+        "dpkg-divert --admindir=\"\\$probe_dir/admin\" --rename --divert \"\\$probe_dir/diverted\" --remove \"\\$probe_dir/target\"; " +
+        "test -f \"\\$probe_dir/target\" && test ! -e \"\\$probe_dir/diverted\"; " +
+        "rm -rf \"\\$probe_dir\"; " +
+        "echo '__LAMPAC_STAGE=offline-systemd-diversions'; " +
         "rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; " +
         "lampa_divert_stub() { " +
         "target=\$1; code=\$2; " +
@@ -648,17 +660,19 @@ internal fun buildLampacOfflineDpkgCommand(command: String): String {
         "dpkg --purge --force-all systemd-sysv sysvinit-core >/dev/null 2>&1 || true; " +
         "dpkg -i /root/lampa-proot-init-provider.deb; " +
         "rm -rf /root/lampa-proot-init-provider /root/lampa-proot-init-provider.deb; " +
-        "set +e; { " + command +
-        "; } > /tmp/lampa-dpkg-install.log 2>&1; status=\$?; " +
+        "echo '__LAMPAC_STAGE=system-package-install'; " +
+        "set +e; " + command + "; status=\$?; set -e; " +
         "if [ \"\$status\" -eq 0 ]; then " +
-        "echo '--- apt/dpkg output (last 120 lines) ---'; tail -n 120 /tmp/lampa-dpkg-install.log; " +
+        "echo '--- apt/dpkg output (last 120 lines) ---' >&3; " +
+        "tail -n 120 /tmp/lampa-dpkg-install.log >&3; " +
         "rm -f /tmp/lampa-dpkg-install.log; else " +
-        "echo '--- failed Debian package stage ---'; " +
-        "grep '^__LAMPAC_STAGE=' /tmp/lampa-dpkg-install.log | tail -n 1 || true; " +
-        "echo '--- apt/dpkg errors and context ---'; " +
-        "grep -Ein -B 3 -A 5 '(^E:|^Err:|dpkg: error|error processing archive|sub-process .* returned|failed to|dependency problems)' /tmp/lampa-dpkg-install.log | tail -n 70 || true; " +
-        "echo '--- apt/dpkg output (last 120 lines) ---'; tail -n 120 /tmp/lampa-dpkg-install.log; " +
-        "echo '--- apt/dpkg failure log preserved for Android diagnostics ---'; " +
+        "echo '--- failed Debian package stage ---' >&3; " +
+        "grep '^__LAMPAC_STAGE=' /tmp/lampa-dpkg-install.log | tail -n 1 >&3 || true; " +
+        "echo '--- apt/dpkg errors and context ---' >&3; " +
+        "grep -Ein -B 3 -A 5 '(^E:|^Err:|dpkg: error|error processing archive|sub-process .* returned|failed to|dependency problems)' /tmp/lampa-dpkg-install.log | tail -n 70 >&3 || true; " +
+        "echo '--- apt/dpkg output (last 120 lines) ---' >&3; " +
+        "tail -n 120 /tmp/lampa-dpkg-install.log >&3; " +
+        "echo '--- apt/dpkg failure log preserved for Android diagnostics ---' >&3; " +
         "apt-get clean >/dev/null 2>&1 || true; " +
         "rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb; " +
         "exit \"\$status\"; fi"
