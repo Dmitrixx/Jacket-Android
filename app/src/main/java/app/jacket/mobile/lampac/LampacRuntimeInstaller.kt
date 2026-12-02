@@ -616,6 +616,19 @@ internal fun buildLampacOfflineDpkgCommand(command: String): String {
         "dpkg-divert --admindir=/root/.lampa-proot-divert-preflight/admin --rename --divert /root/.lampa-proot-divert-preflight/diverted --remove /root/.lampa-proot-divert-preflight/target; " +
         "test -f /root/.lampa-proot-divert-preflight/target && test ! -e /root/.lampa-proot-divert-preflight/diverted; " +
         "rm -rf /root/.lampa-proot-divert-preflight; " +
+        "echo '__LAMPAC_STAGE=proot-hardlink-roundtrip'; " +
+        "printf '%s\\n' 'proot-hardlink-roundtrip' > /root/.lampa-proot-divert-preflight/source; " +
+        "ln /root/.lampa-proot-divert-preflight/source /root/.lampa-proot-divert-preflight/link-a; " +
+        "ln /root/.lampa-proot-divert-preflight/source /root/.lampa-proot-divert-preflight/link-b; " +
+        "test \"$(stat -c '%h' /root/.lampa-proot-divert-preflight/source)\" = 3; " +
+        "mv /root/.lampa-proot-divert-preflight/link-a /root/.lampa-proot-divert-preflight/renamed; " +
+        "test \"$(stat -c '%h' /root/.lampa-proot-divert-preflight/renamed)\" = 3; " +
+        "rm /root/.lampa-proot-divert-preflight/link-b; " +
+        "test \"$(stat -c '%h' /root/.lampa-proot-divert-preflight/source)\" = 2; " +
+        "rm /root/.lampa-proot-divert-preflight/source; " +
+        "test \"$(stat -c '%h' /root/.lampa-proot-divert-preflight/renamed)\" = 1; " +
+        "rm /root/.lampa-proot-divert-preflight/renamed; " +
+        "rm -rf /root/.lampa-proot-divert-preflight; " +
         "echo '__LAMPAC_STAGE=offline-systemd-diversions'; " +
         "rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; " +
         "lampa_divert_stub() { " +
