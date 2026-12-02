@@ -1,5 +1,7 @@
 package app.jacket.mobile.lampac
 
+import android.os.Build
+import android.os.Process
 import android.os.StatFs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -30,6 +32,19 @@ data class LampacInstallProgress(
     val totalBytes: Long = 0,
     val percent: Int? = null
 )
+
+internal const val LAMPAC_PROOT_PREFLIGHT_MARKER_NAME = "lampa-proot-preflight.marker"
+internal const val LAMPAC_PROOT_PREFLIGHT_MARKER_CONTENT = "lampa-proot-preflight-v1"
+
+internal fun buildLampacProotPreflightCommand(): String = listOf(
+    "set -eu",
+    "printf '%s\\n' '__LAMPAC_PROOT_PROBE_BEGIN__'",
+    "id",
+    "uname -m",
+    "test -w /tmp",
+    "test \"\\$(cat '/tmp/$LAMPAC_PROOT_PREFLIGHT_MARKER_NAME')\" = '$LAMPAC_PROOT_PREFLIGHT_MARKER_CONTENT'",
+    "printf '%s\\n' '__LAMPAC_PROOT_PROBE_OK__'"
+).joinToString("; ")
 
 /** Reads the protected AdminPanel root secret without ever adding it to logs. */
 internal fun readLampacAdminPassword(serverDirectory: File): String? {
@@ -1220,10 +1235,59 @@ class LampacRuntimeInstaller(context: android.content.Context) {
                 staleLog.delete()
             }
         }
-        send("packages", "Подготавливаем системные библиотеки Debian…", 0, 0)
-        val apt = commandRunner.runAsRoot(buildLampacSystemPackagesInstallCommand(runtimeArchitecture)) { line ->
-            send("packages", line.take(220), 0, 0)
+        val processBitness = if (Process.is64Bit()) "64" else "32"
+        val runtimeDetails = "Среда: Android ${Build.VERSION.RELEASE}/API ${Build.VERSION.SDK_INT}; " +
+            "процесс ${processBitness}-бит; ABI=${Build.SUPPORTED_ABIS.joinToString(",")}; " +
+            "kernel=${System.getProperty("os.version").orEmpty()}"
+        send("runtime-diagnostics", runtimeDetails, 0, 0)
+
+        val preflightMarker = File(host.cacheDir, LAMPAC_PROOT_PREFLIGHT_MARKER_NAME)
+        preflightMarker.writeText(LAMPAC_PROOT_PREFLIGHT_MARKER_CONTENT, Charsets.UTF_8)
+        val preflightCode = try {
+            send("proot-preflight", "Проверяем запуск PRoot и общий каталог /tmp до apt/dpkg…", 0, 0)
+            commandRunner.runAsRoot(
+                buildLampacProotPreflightCommand(),
+                onOutput = { line -> send("proot-preflight", line.take(220), 0, 0) },
+                verboseDiagnostics = true
+            )
+        } finally {
+            preflightMarker.delete()
         }
+        if (preflightCode != 0) {
+            send(
+                "proot-preflight-diagnostic",
+                "Проверка PRoot завершилась с кодом $preflightCode; apt/dpkg не запускался.",
+                0,
+                0
+            )
+            val sigsysLog = File(host.cacheDir, "sigsys-log.txt")
+            if (sigsysLog.isFile) {
+                runCatching {
+                    val tail = java.util.ArrayDeque<String>()
+                    sigsysLog.bufferedReader(Charsets.UTF_8).useLines { source ->
+                        source.forEach { row ->
+                            if (tail.size >= 100) tail.removeFirst()
+                            tail.addLast(row)
+                        }
+                    }
+                    tail.forEach { row ->
+                        send("proot-preflight-diagnostic", row.take(220), 0, 0)
+                    }
+                }
+            } else {
+                send("proot-preflight-diagnostic", "Журнал SIGSYS не создан.", 0, 0)
+            }
+            throw IOException(
+                "Проверка запуска PRoot завершилась с кодом $preflightCode. Установка пакетов Debian не запускалась."
+            )
+        }
+
+        send("packages", "Проверка PRoot пройдена. Подготавливаем системные библиотеки Debian…", 0, 0)
+        val apt = commandRunner.runAsRoot(
+            buildLampacSystemPackagesInstallCommand(runtimeArchitecture),
+            onOutput = { line -> send("packages", line.take(220), 0, 0) },
+            verboseDiagnostics = true
+        )
         if (apt != 0) {
             send(
                 "packages-diagnostic",

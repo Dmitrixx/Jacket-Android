@@ -48,22 +48,25 @@ class LampacProotCommandRunner(
 
     suspend fun runAsRoot(
         command: String,
-        onOutput: (String) -> Unit = {}
+        onOutput: (String) -> Unit = {},
+        verboseDiagnostics: Boolean = false
     ): Int {
         require(command.isNotBlank()) { "Команда Debian не задана" }
         require('\u0000' !in command) { "Команда содержит нулевой байт" }
         return execute(
             listOf("login", LAMPAC_DEBIAN_ALIAS, "--user", "root", "--", command),
-            onOutput
+            onOutput,
+            verboseDiagnostics
         )
     }
 
     suspend fun execute(
         args: List<String>,
-        onOutput: (String) -> Unit = {}
+        onOutput: (String) -> Unit = {},
+        verboseDiagnostics: Boolean = false
     ): Int = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
-        val session: ProotLauncher.Session = commands.start(args)
+        val session: ProotLauncher.Session = commands.start(args, verboseDiagnostics)
         val buffer = ByteArray(8 * 1024)
         val line = ByteArrayOutputStream(256)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.88 — Diagnose PRoot startup on projectors
+- Report the detected Android version, process bitness, supported ABIs and kernel before package setup.
+- Run a minimal Debian-shell test and verify the shared host-to-guest /tmp bind before apt/dpkg.
+- Enable PRoot verbose diagnostics for the preflight and package command; do not start package installation when the preflight fails.
+
 ## 3.0.87 — Projector ARM32 TLS verification
 - Remove the false-negative sentinel symbol check: the upstream PRoot build strips its final ELF symbol table.
 - Verify the actual packaged ARM32 PRoot PT_TLS segment instead; require Bionic-compatible alignment, aligned file offset and zero virtual-address skew.

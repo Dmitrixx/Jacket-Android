@@ -444,6 +444,20 @@ class LampacRuntimeInstallerTest {
 
 
     @Test
+    fun prootPreflightChecksDebianShellAndTheSharedTmpMarkerBeforeApt() {
+        val command = buildLampacProotPreflightCommand()
+
+        assertTrue(command.startsWith("set -eu;"))
+        assertTrue(command.contains("__LAMPAC_PROOT_PROBE_BEGIN__"))
+        assertTrue(command.contains("id"))
+        assertTrue(command.contains("uname -m"))
+        assertTrue(command.contains("test -w /tmp"))
+        assertTrue(command.contains(LAMPAC_PROOT_PREFLIGHT_MARKER_NAME))
+        assertTrue(command.contains(LAMPAC_PROOT_PREFLIGHT_MARKER_CONTENT))
+        assertTrue(command.contains("__LAMPAC_PROOT_PROBE_OK__"))
+    }
+
+    @Test
     fun debianPackageInstallsUseOfflineDpkgRootAndRecoverInterruptedConfiguration() {
         val packageCommand = buildLampacSystemPackagesInstallCommand()
         val nodeRepairCommand = buildLampacNodeInstallCommand()

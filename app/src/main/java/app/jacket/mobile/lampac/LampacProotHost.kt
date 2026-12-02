@@ -167,11 +167,35 @@ object LampacProotBootstrap {
 class LampacProotCommands(host: LampaProotHost) {
     private val launcher = ProotLauncher(host)
 
-    fun start(args: List<String>): ProotLauncher.Session {
+    fun start(
+        args: List<String>,
+        verboseDiagnostics: Boolean = false
+    ): ProotLauncher.Session {
         require(args.isNotEmpty() && args.all { '\u0000' !in it }) {
             "Команда PRoot пуста или содержит недопустимые символы"
         }
-        return launcher.runCommand(args)
-            ?: throw IOException("Не удалось запустить pr-cli")
+
+        val previousVerbose = if (verboseDiagnostics) {
+            runCatching { Os.getenv("PROOT_VERBOSE") }.getOrNull()
+        } else {
+            null
+        }
+        val verbosityChanged = verboseDiagnostics &&
+            runCatching { Os.setenv("PROOT_VERBOSE", "2", true) }.isSuccess
+
+        return try {
+            launcher.runCommand(args)
+                ?: throw IOException("Не удалось запустить pr-cli")
+        } finally {
+            if (verbosityChanged) {
+                runCatching {
+                    if (previousVerbose == null) {
+                        Os.unsetenv("PROOT_VERBOSE")
+                    } else {
+                        Os.setenv("PROOT_VERBOSE", previousVerbose, true)
+                    }
+                }
+            }
+        }
     }
 }
