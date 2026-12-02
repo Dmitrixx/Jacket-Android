@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.86 — Projector ARM32 TLS
+- Replace the ineffective C `__thread aligned(64)` marker with an explicit initialized `SHF_TLS .tdata` assembler section aligned to 64 bytes.
+- Force `_tls_align_dummy` into the ARM32 static PRoot link with `-Wl,-u,_tls_align_dummy`, so the TLS alignment sentinel cannot be discarded.
+- Verify the sentinel symbol survives the final link before checking the resulting ARM32 PT_TLS segment.
+- Fail the projector native build unless PT_TLS has Bionic-compatible alignment and zero address skew.
+
 ## 3.0.85 — Projector
 - Update the embedded PRoot engine to the Android hard-link and rename fixes from oonid/pr, including atomic link-count updates and rollback on failed rename operations that can occur during Debian dpkg-divert/package installation.
 - Rebuild both ARM64 and ARMv7 PRoot, loader and pr-cli native payloads from the updated source instead of packaging the stale ARM64 submodule binaries.
