@@ -1236,8 +1236,8 @@ class LampacRuntimeInstaller(context: android.content.Context) {
                 0
             )
             // /tmp inside Debian is bound to this app-private cache directory.
-            // If PRoot aborts, the shell cannot run its tail/rm cleanup, so recover
-            // the package log directly from the host filesystem after the PTY exits.
+            // If PRoot aborts or segfaults, the shell cannot run its tail/rm cleanup,
+            // so recover the partial wrapper log directly from the host after the PTY exits.
             listOf(
                 "lampa-dpkg-install.log" to "Журнал apt/dpkg",
                 "sigsys-log.txt" to "Журнал заблокированных системных вызовов PRoot"
