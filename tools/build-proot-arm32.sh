@@ -9,9 +9,10 @@ if [[ -z "$NDK" || ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-l
   exit 1
 fi
 
-# The pinned PRoot source can build Android ARMv7. Its checked-in native
-# payload currently contains ARM64 only, so create the matching ARM32 files
-# before Gradle packages the armeabi-v7a APK split.
+# The projector workflow rebuilds the updated PRoot source for ARM64 first.
+# This step then creates the matching ARMv7 files before Gradle packages the
+# armeabi-v7a APK split. Do not run it before build-proot-arm64.sh: this script
+# applies the ARMv7 sysroot compatibility patch to scripts/build.sh.
 # vendor/samba's .gitmodules entry uses SSH. Override the exact submodule
 # URL in this checkout so a clean GitHub Actions runner never needs an SSH key.
 git -C "$PR_ROOT" submodule sync -- vendor/samba
