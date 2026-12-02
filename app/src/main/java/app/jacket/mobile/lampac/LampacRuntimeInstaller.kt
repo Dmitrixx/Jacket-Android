@@ -42,7 +42,7 @@ internal fun buildLampacProotPreflightCommand(): String = listOf(
     "id",
     "uname -m",
     "test -w /tmp",
-    "test \"\\$(cat '/tmp/$LAMPAC_PROOT_PREFLIGHT_MARKER_NAME')\" = '$LAMPAC_PROOT_PREFLIGHT_MARKER_CONTENT'",
+    "test \"\$(cat '/tmp/$LAMPAC_PROOT_PREFLIGHT_MARKER_NAME')\" = '$LAMPAC_PROOT_PREFLIGHT_MARKER_CONTENT'",
     "printf '%s\\n' '__LAMPAC_PROOT_PROBE_OK__'"
 ).joinToString("; ")
 
