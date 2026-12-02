@@ -94,13 +94,11 @@ PY
 
 "$PR_ROOT/scripts/build.sh" --arch=arm --ndk-path="$NDK"
 
-# Fail early if the linker discarded the forced first TLS sentinel.
-LLVM_READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-if ! "$LLVM_READELF" -s "$PR_ROOT/src/proot/src/proot" | grep -q '_tls_align_dummy'; then
-  echo "ARM32 TLS sentinel is missing from the linked PRoot executable." >&2
-  exit 1
-fi
-
+# Upstream strips the final PRoot ELF, so its symbol table is intentionally
+# absent and a post-link symbol-name grep is not a valid sentinel check.
+# Instead, verify the final packaged executable's PT_TLS segment directly
+# below; the strict ELF verifier checks its alignment, file offset and
+# zero Bionic address skew without modifying the ELF header unsafely.
 # Upstream skips its post-link TLS header fix for ELF32. The initialized,
 # 64-byte-aligned .tdata sentinel above must make the linker emit a Bionic-
 # compatible PT_TLS with p_align >=32 and p_vaddr % p_align == 0.
