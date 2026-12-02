@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.85 — Projector
+- Update the embedded PRoot engine to the Android hard-link and rename fixes from oonid/pr, including atomic link-count updates and rollback on failed rename operations that can occur during Debian dpkg-divert/package installation.
+- Rebuild both ARM64 and ARMv7 PRoot, loader and pr-cli native payloads from the updated source instead of packaging the stale ARM64 submodule binaries.
+- Run a dpkg-divert hard-link preflight before installing Debian system packages and capture the full PRoot/dpkg wrapper log from the beginning, including the last stage reached if PRoot crashes.
+- Report PRoot SIGSEGV (exit code 139) separately in the installation diagnostics.
+
 ## 3.0.84
 - Recognize Android TV remote OK key variants (DPAD_CENTER, ENTER and NUMPAD_ENTER) so the focused Lampa virtual-keyboard button is activated.
 - Preserve navigation-key handling while allowing printable input to reach the hidden Android text-input bridge.
