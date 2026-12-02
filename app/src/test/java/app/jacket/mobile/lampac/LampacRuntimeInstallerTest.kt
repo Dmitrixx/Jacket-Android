@@ -491,7 +491,14 @@ class LampacRuntimeInstallerTest {
         }
 
         listOf(packageCommand, nodeRepairCommand).forEach { command ->
-            assertTrue(command.contains("/tmp/lampa-dpkg-install.log 2>&1"))
+            assertTrue(command.contains(": > /tmp/lampa-dpkg-install.log"))
+            assertTrue(command.contains("exec 3>&1; exec >> /tmp/lampa-dpkg-install.log 2>&1"))
+            assertTrue(command.contains("echo '__LAMPAC_STAGE=proot-hardlink-divert-preflight'"))
+            assertTrue(command.contains("dpkg-divert --admindir=/root/.lampa-proot-divert-preflight/admin --local --rename --divert"))
+            assertTrue(command.contains("test -f /root/.lampa-proot-divert-preflight/diverted"))
+            assertTrue(command.contains("test -f /root/.lampa-proot-divert-preflight/target"))
+            assertTrue(command.contains("echo '__LAMPAC_STAGE=offline-systemd-diversions'"))
+            assertTrue(command.contains("echo '--- apt/dpkg output (last 120 lines) ---' >&3"))
             assertTrue(command.contains("tail -n 120 /tmp/lampa-dpkg-install.log"))
             assertTrue(command.contains("status=\$?"))
             assertTrue(command.contains("if [ \"\$status\" -eq 0 ]; then"))
