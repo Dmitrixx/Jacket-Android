@@ -2,7 +2,7 @@ name: Lampa Android CI
 
 on:
   push:
-    branches: [main, main32, 'feat/**', 'chore/**']
+    branches: [main, main32, projector, 'feat/**', 'chore/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -50,7 +50,10 @@ jobs:
       - name: Set up Rust for ARM32 PRoot CLI
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: armv7-linux-androideabi
+          targets: armv7-linux-androideabi,aarch64-linux-android
+
+      - name: Build ARM64 PRoot native payload
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash tools/build-proot-arm64.sh
 
       - name: Build ARM32 PRoot native payload
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash tools/build-proot-arm32.sh
@@ -59,7 +62,7 @@ jobs:
       # Never store the signing key or its passwords in git.
       - name: Restore persistent app signing key
         id: restore_signing
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32') && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32' || github.ref == 'refs/heads/projector') && github.event_name != 'pull_request'
         shell: bash
         env:
           JACKET_KEYSTORE_BASE64: ${{ secrets.JACKET_KEYSTORE_BASE64 }}
@@ -145,7 +148,7 @@ jobs:
           fi
 
       - name: Prepare universal APK and checksum
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32') && github.event_name != 'pull_request' && steps.restore_signing.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32' || github.ref == 'refs/heads/projector') && github.event_name != 'pull_request' && steps.restore_signing.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -167,7 +170,7 @@ jobs:
           sha256sum "$output" > "$output.sha256"
 
       - name: Upload universal APK artifact
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32') && github.event_name != 'pull_request' && steps.restore_signing.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32' || github.ref == 'refs/heads/projector') && github.event_name != 'pull_request' && steps.restore_signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Lampa-${{ github.ref_name }}-apk
@@ -178,7 +181,7 @@ jobs:
 
 
       - name: Explain why no update APK was published
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32') && github.event_name != 'pull_request' && steps.restore_signing.outputs.ready != 'true'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/main32' || github.ref == 'refs/heads/projector') && github.event_name != 'pull_request' && steps.restore_signing.outputs.ready != 'true'
         shell: bash
         run: |
           {
