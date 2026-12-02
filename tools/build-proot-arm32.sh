@@ -55,15 +55,15 @@ import sys
 path = Path(sys.argv[1])
 source = path.read_text()
 replacement = r'''__asm__(
-    ".section .tdata,\\"awT\\",%progbits\\n"
-    ".balign 64\\n"
-    ".globl _tls_align_dummy\\n"
-    ".type _tls_align_dummy,%object\\n"
-    "_tls_align_dummy:\\n"
-    ".byte 1\\n"
-    ".zero 63\\n"
-    ".size _tls_align_dummy,64\\n"
-    ".previous\\n"
+    ".section .tdata,\"awT\",%progbits\n"
+    ".balign 64\n"
+    ".globl _tls_align_dummy\n"
+    ".type _tls_align_dummy,%object\n"
+    "_tls_align_dummy:\n"
+    ".byte 1\n"
+    ".zero 63\n"
+    ".size _tls_align_dummy,64\n"
+    ".previous\n"
 );
 '''
 if source.strip() != replacement.strip():
