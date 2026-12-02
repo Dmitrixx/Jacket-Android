@@ -617,6 +617,7 @@ internal fun buildLampacOfflineDpkgCommand(command: String): String {
         "test -f /root/.lampa-proot-divert-preflight/target && test ! -e /root/.lampa-proot-divert-preflight/diverted; " +
         "rm -rf /root/.lampa-proot-divert-preflight; " +
         "echo '__LAMPAC_STAGE=proot-hardlink-roundtrip'; " +
+        "mkdir -p /root/.lampa-proot-divert-preflight; " +
         "printf '%s\\n' 'proot-hardlink-roundtrip' > /root/.lampa-proot-divert-preflight/source; " +
         "ln /root/.lampa-proot-divert-preflight/source /root/.lampa-proot-divert-preflight/link-a; " +
         "ln /root/.lampa-proot-divert-preflight/source /root/.lampa-proot-divert-preflight/link-b; " +
