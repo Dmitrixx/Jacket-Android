@@ -24,7 +24,7 @@ This is the likely native crash path indicated by the installation stage and the
 
 ## Installation diagnostics
 
-Before installing Debian packages, the app now executes a small isolated `dpkg-divert --add/--remove` preflight under PRoot. It validates that the rename-based diversion round-trips correctly before the larger APT transaction begins.
+Before installing Debian packages, the app now runs two isolated PRoot preflights. First it round-trips a `dpkg-divert --add/--remove` rename. Then it creates a three-name hard-link group, checks `st_nlink`, renames one name and removes the others while checking that the count falls from 3 to 1. These operations exercise the same hard-link allocation, rename and unlink paths used by `dpkg` before the larger APT transaction begins.
 
 The installer also creates the host-mounted `/tmp/lampa-dpkg-install.log` and redirects the complete wrapper output from the start, before the systemd diversion setup and package configuration. If PRoot crashes during preflight or later setup, the Android host can still read the partial log and report the last `__LAMPAC_STAGE`.
 
