@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.84
+- Recognize Android TV remote OK key variants (DPAD_CENTER, ENTER and NUMPAD_ENTER) so the focused Lampa virtual-keyboard button is activated.
+- Preserve navigation-key handling while allowing printable input to reach the hidden Android text-input bridge.
+
 ## 3.0.83
 - Make the player type selected in Lampa settings authoritative for Android video, IPTV and torrent playback, preventing stale per-source player overrides from silently forcing the WebView player.
 - When Android package discovery returns no visible video handlers, pass the video intent to the system chooser instead of silently falling back to Lampa.
