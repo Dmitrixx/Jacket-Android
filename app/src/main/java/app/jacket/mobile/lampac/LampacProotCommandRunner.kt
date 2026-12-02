@@ -44,26 +44,26 @@ class LampacProotCommandRunner(
     suspend fun installDebian(
         architecture: LampacRuntimeArchitecture,
         onOutput: (String) -> Unit = {}
-    ): Int = execute(lampacDebianInstallArguments(architecture), onOutput)
+    ): Int = execute(lampacDebianInstallArguments(architecture), onOutput = onOutput)
 
     suspend fun runAsRoot(
         command: String,
-        onOutput: (String) -> Unit = {},
-        verboseDiagnostics: Boolean = false
+        verboseDiagnostics: Boolean = false,
+        onOutput: (String) -> Unit = {}
     ): Int {
         require(command.isNotBlank()) { "Команда Debian не задана" }
         require('\u0000' !in command) { "Команда содержит нулевой байт" }
         return execute(
             listOf("login", LAMPAC_DEBIAN_ALIAS, "--user", "root", "--", command),
-            onOutput,
-            verboseDiagnostics
+            verboseDiagnostics,
+            onOutput
         )
     }
 
     suspend fun execute(
         args: List<String>,
-        onOutput: (String) -> Unit = {},
-        verboseDiagnostics: Boolean = false
+        verboseDiagnostics: Boolean = false,
+        onOutput: (String) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
         val session: ProotLauncher.Session = commands.start(args, verboseDiagnostics)
