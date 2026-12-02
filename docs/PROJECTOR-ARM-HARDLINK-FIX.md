@@ -39,6 +39,22 @@ The projector CI build compiles and packages fresh PRoot, loader and pr-cli bina
 
 The ARM64 build runs first; the ARMv7 build follows. Both are built from the updated PRoot submodule and verified with `llvm-readelf` before the APK is assembled.
 
+## ARM32 TLS linker correction
+
+The first ARM32 build reached the post-link verifier but failed with:
+
+`PT_TLS p_vaddr=0x89db8, p_align=8, p_vaddr % 32 = 24`.
+
+The previous C `__thread __attribute__((aligned(64)))` marker did not raise the emitted TLS input-section alignment; the resulting PT_TLS remained 8-byte aligned. The corrected build replaces it with an explicit initialized ELF TLS input section in `tls-align.c`:
+
+- `.section .tdata,"awT",%progbits` creates a real `SHF_TLS` PROGBITS section.
+- `.balign 64` sets the input section alignment.
+- A 64-byte initialized sentinel ensures the section is not an empty/zero-fill TLS section.
+- `-Wl,-u,_tls_align_dummy` forces the sentinel into the static PRoot executable.
+- The build checks that the sentinel symbol survived linking, then the ELF verifier checks PT_TLS address skew and alignment before packaging.
+
+This corrects the linker input that determines PT_TLS layout instead of editing only the program-header alignment after linking.
+
 ## Validation
 
 The GitHub Actions workflow runs the Gradle lint, unit-test and debug/release build tasks. The projector APK is published only after these steps succeed and only when the persistent signing key is configured.
