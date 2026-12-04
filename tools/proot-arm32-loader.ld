@@ -12,7 +12,6 @@ ENTRY(_start)
 PHDRS
 {
   loader PT_LOAD FILEHDR PHDRS FLAGS(5);
-  exidx 0x70000001;
   stack PT_GNU_STACK FLAGS(6);
 }
 
@@ -38,7 +37,7 @@ SECTIONS
   .ARM.exidx :
   {
     *(.ARM.exidx* .gnu.linkonce.armexidx.*)
-  } :loader :exidx
+  } :loader
 
   .data :
   {
