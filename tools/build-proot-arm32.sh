@@ -42,6 +42,26 @@ if old not in source:
 build_script.write_text(source.replace(old, new, 1))
 PY
 
+# The loader is executed by the Android kernel as a fixed-address trampoline.
+# NDK Clang defaults to PIE, which makes the kernel relocate this ET_DYN image
+# (observed at 0x26400000) while PRoot branches to LOADER_ADDRESS (0x20000000).
+# Link the ARM32 loader as ET_EXEC so its PT_LOAD segments really land at the
+# fixed address expected by PRoot.
+python3 - "$PR_ROOT/src/proot/src/GNUmakefile" <<'PY'
+from pathlib import Path
+import sys
+
+makefile = Path(sys.argv[1])
+source = makefile.read_text()
+old = 'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
+new = 'LOADER_LDFLAGS$1 += -no-pie -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
+if new not in source:
+    if source.count(old) != 1:
+        raise SystemExit("Could not apply ARM32 fixed-address non-PIE loader patch")
+    source = source.replace(old, new, 1)
+    makefile.write_text(source)
+PY
+
 # Use the upstream native ELF TLS sentinel. Do not replace it with a hand-written
 # .tdata section: the compiler must lay out the real __thread object using the
 # same TLS model as PRoot's other translation units. The build below adds
@@ -160,5 +180,15 @@ for binary in "$NATIVE_OUT/libpr-cli.so" "$NATIVE_OUT/libproot.so" "$NATIVE_OUT/
   "$READELF" -h "$binary" | grep -Eq 'Class:[[:space:]]+ELF32'
   "$READELF" -h "$binary" | grep -Eq 'Machine:[[:space:]]+ARM'
 done
+
+# A PIE loader is unsafe here: Android ASLR moves it away from LOADER_ADDRESS,
+# but the PRoot trampoline still branches to that fixed address. Fail the CI
+# build immediately rather than shipping an ARM32 runtime that SIGSEGVs at boot.
+"$READELF" -h "$NATIVE_OUT/libproot-loader.so" | grep -Eq 'Type:[[:space:]]+EXEC'
+"$READELF" -h "$NATIVE_OUT/libproot-loader.so" | grep -Eq 'Entry point address:[[:space:]]+0x20000000'
+if "$READELF" -l "$NATIVE_OUT/libproot-loader.so" | grep -q 'INTERP'; then
+  echo "ARM32 PRoot loader must be static and have no PT_INTERP segment" >&2
+  exit 1
+fi
 
 echo "ARMv7 PRoot runtime built and verified in $NATIVE_OUT"
