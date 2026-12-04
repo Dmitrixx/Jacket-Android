@@ -191,7 +191,7 @@ from pathlib import Path
 
 path = Path(sys.argv[1])
 data = path.read_bytes()
-if data[:4] != b"\\x7fELF" or data[4] != 1 or data[5] != 1:
+if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
     raise SystemExit("ARM32 PRoot loader is not a little-endian ELF32 binary")
 
 e_type, e_machine = struct.unpack_from("<HH", data, 16)
