@@ -152,6 +152,44 @@ def main() -> None:
         ],
     )
 
+    # Capture the faulting address and ARM32 PC/SP when the guest dynamic
+    # loader or executable stops with SIGSEGV. The ordinary exit message only
+    # reports signal 11 and cannot distinguish a bad loader jump from a guest
+    # ELF/TLS fault.
+    patch_once(
+        source / "tracee/event.c",
+        [
+            (
+                "#include <sched.h>",
+                "#include <sched.h>\n#include <signal.h>",
+            ),
+            (
+                '#include "tracee/mem.h"',
+                '#include "tracee/mem.h"\n#include "tracee/reg.h"',
+            ),
+            (
+                "\t\tsignal = (tracee_status & 0xfff00) >> 8;\n",
+                "\t\tsignal = (tracee_status & 0xfff00) >> 8;\n"
+                "\n"
+                "\t\tif (signal == SIGSEGV) {\n"
+                "\t\t\tsiginfo_t info;\n"
+                "\t\t\tint info_status = ptrace(PTRACE_GETSIGINFO, tracee->pid, NULL, &info);\n"
+                "\t\t\tif (info_status == 0 && fetch_regs(tracee) == 0) {\n"
+                "\t\t\t\tnote(tracee, WARNING, INTERNAL,\n"
+                "\t\t\t\t\t\"vpid %\" PRIu64 \": SIGSEGV fault: si_code=%d si_addr=%p pc=%#lx sp=%#lx\",\n"
+                "\t\t\t\t\ttracee->vpid, info.si_code, info.si_addr,\n"
+                "\t\t\t\t\t(unsigned long) peek_reg(tracee, CURRENT, INSTR_POINTER),\n"
+                "\t\t\t\t\t(unsigned long) peek_reg(tracee, CURRENT, STACK_POINTER));\n"
+                "\t\t\t} else {\n"
+                "\t\t\t\tnote(tracee, WARNING, INTERNAL,\n"
+                "\t\t\t\t\t\"vpid %\" PRIu64 \": SIGSEGV fault details unavailable (siginfo=%d errno=%d)\",\n"
+                "\t\t\t\t\ttracee->vpid, info_status, errno);\n"
+                "\t\t\t}\n"
+                "\t\t}\n",
+            ),
+        ],
+    )
+
     print("ARM32 PRoot syscall compatibility patches applied and verified.")
 
 
