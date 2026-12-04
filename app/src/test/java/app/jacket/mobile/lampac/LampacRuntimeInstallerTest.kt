@@ -88,6 +88,10 @@ class LampacRuntimeInstallerTest {
         val command = buildLampacSystemPackagesInstallCommand(LampacRuntimeArchitecture.ARM32)
 
         assertTrue(command.contains("apt-get install -y --no-install-recommends chromium"))
+        assertTrue(command.contains("echo '__LAMPAC_STAGE=browser-diagnostics'"))
+        assertTrue(command.contains("ldd /usr/lib/chromium/chromium"))
+        assertTrue(command.contains("ARM32 Chromium direct binary probe passed"))
+        assertTrue(command.contains("/usr/lib/chromium/chromium --version"))
         assertTrue(command.contains("ln -sf /usr/bin/chromium /usr/bin/google-chrome-stable"))
         assertFalse(command.contains("google-chrome-stable_current_arm64.deb"))
         assertTrue(command.contains("fontconfig libicu76 zlib1g"))
