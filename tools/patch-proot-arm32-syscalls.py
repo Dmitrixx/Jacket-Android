@@ -190,6 +190,65 @@ def main() -> None:
         ],
     )
 
+    # Log the final ELF load plan before handing control to the embedded
+    # ARM32 loader. A guest PT_LOAD which covers LOADER_ADDRESS overwrites
+    # the loader's own text and produces SIGSEGV with PC/si_addr=0x20000000.
+    patch_once(
+        source / "execve/exit.c",
+        [
+            (
+                '#include "execve/execve.h"',
+                '#include "execve/execve.h"\\n#include "arch.h"',
+            ),
+            (
+                "\telse\\n\\t\\tentry_point = ELF_FIELD(tracee->load_info->elf_header, entry);\\n",
+                "\telse\\n\\t\\tentry_point = ELF_FIELD(tracee->load_info->elf_header, entry);\\n"
+                "\n"
+                "#if defined(ARCH_ARM_EABI)\\n"
+                "\t{\\n"
+                "\t\\tsize_t map_index;\\n"
+                "\t\\tconst size_t exec_count = talloc_array_length(tracee->load_info->mappings);\\n"
+                "\t\\tnote(tracee, INFO, INTERNAL,\\n"
+                "\t\\t\\t\\\"ARM32 load plan: loader=%#lx final-entry=%#lx exec=%s type=%u entry=%#lx maps=%zu interpreter=%s\\\",\\n"
+                "\t\\t\\t(unsigned long) LOADER_ADDRESS, (unsigned long) entry_point,\\n"
+                "\t\\t\\ttracee->load_info->user_path,\\n"
+                "\t\\t\\t(unsigned) ELF_FIELD(tracee->load_info->elf_header, type),\\n"
+                "\t\\t\\t(unsigned long) ELF_FIELD(tracee->load_info->elf_header, entry), exec_count,\\n"
+                "\t\\t\\ttracee->load_info->interp ? tracee->load_info->interp->user_path : \\\"<none>\\\");\\n"
+                "\t\\tfor (map_index = 0; map_index < exec_count; map_index++) {\\n"
+                "\t\\t\\tconst Mapping *map = &tracee->load_info->mappings[map_index];\\n"
+                "\t\\t\\tnote(tracee, INFO, INTERNAL,\\n"
+                "\t\\t\\t\\t\\\"ARM32 exec map[%zu]: [%#lx, %#lx) prot=%#x flags=%#x\\\",\\n"
+                "\t\\t\\t\\tmap_index, (unsigned long) map->addr,\\n"
+                "\t\\t\\t\\t(unsigned long) (map->addr + map->length), map->prot, map->flags);\\n"
+                "\t\\t\\tif (map->addr < (word_t)(LOADER_ADDRESS + 0x4000) &&\\n"
+                "\t\\t\\t    map->addr + map->length > (word_t)LOADER_ADDRESS)\\n"
+                "\t\\t\\t\\tnote(tracee, WARNING, INTERNAL, \\\"ARM32 exec map overlaps fixed loader text page at %#lx\\\", (unsigned long)LOADER_ADDRESS);\\n"
+                "\t\\t}\\n"
+                "\t\\tif (tracee->load_info->interp != NULL) {\\n"
+                "\t\\t\\tconst size_t interp_count = talloc_array_length(tracee->load_info->interp->mappings);\\n"
+                "\t\\t\\tnote(tracee, INFO, INTERNAL,\\n"
+                "\t\\t\\t\\t\\\"ARM32 interpreter: %s type=%u entry=%#lx maps=%zu\\\",\\n"
+                "\t\\t\\t\\ttracee->load_info->interp->user_path,\\n"
+                "\t\\t\\t\\t(unsigned) ELF_FIELD(tracee->load_info->interp->elf_header, type),\\n"
+                "\t\\t\\t\\t(unsigned long) ELF_FIELD(tracee->load_info->interp->elf_header, entry), interp_count);\\n"
+                "\t\\t\\tfor (map_index = 0; map_index < interp_count; map_index++) {\\n"
+                "\t\\t\\t\\tconst Mapping *map = &tracee->load_info->interp->mappings[map_index];\\n"
+                "\t\\t\\t\\tnote(tracee, INFO, INTERNAL,\\n"
+                "\t\\t\\t\\t\\t\\\"ARM32 interp map[%zu]: [%#lx, %#lx) prot=%#x flags=%#x\\\",\\n"
+                "\t\\t\\t\\t\\tmap_index, (unsigned long) map->addr,\\n"
+                "\t\\t\\t\\t\\t(unsigned long) (map->addr + map->length), map->prot, map->flags);\\n"
+                "\t\\t\\t\\tif (map->addr < (word_t)(LOADER_ADDRESS + 0x4000) &&\\n"
+                "\t\\t\\t\\t    map->addr + map->length > (word_t)LOADER_ADDRESS)\\n"
+                "\t\\t\\t\\t\\tnote(tracee, WARNING, INTERNAL, \\\"ARM32 interpreter map overlaps fixed loader text page at %#lx\\\", (unsigned long)LOADER_ADDRESS);\\n"
+                "\t\\t\\t}\\n"
+                "\t\\t}\\n"
+                "\t}\\n"
+                "#endif\\n",
+            ),
+        ],
+    )
+
     print("ARM32 PRoot syscall compatibility patches applied and verified.")
 
 
