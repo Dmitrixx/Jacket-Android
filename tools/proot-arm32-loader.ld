@@ -1,10 +1,11 @@
-/* Fixed-address ARM32 PRoot trampoline.
+/* Position-independent ARM32 PRoot trampoline for Android 9.
  *
- * Keep the ELF header, program-header table and executable instructions in
- * one PT_LOAD. Some Android 9 vendor kernels map split PT_LOAD segments at
- * different addresses for this packaged loader, leaving e_entry unmapped.
- * The image begins at 0x1fffc000; _start is deliberately placed at
- * 0x20000000, matching LOADER_ADDRESS in PRoot's ARM arch.h.
+ * The projector kernel relocates the packaged ET_EXEC loader's PT_LOAD to
+ * 0x26400000 but leaves its entry PC at the fixed e_entry 0x20000000.
+ * Build a static ET_DYN image instead: the sole PT_LOAD starts at virtual
+ * address zero and _start is at offset 0x4000. The kernel then applies its
+ * load bias to both the segment and e_entry, so execution starts at
+ * load_bias + 0x4000 inside the mapped segment.
  */
 ENTRY(_start)
 
@@ -17,7 +18,7 @@ PHDRS
 
 SECTIONS
 {
-  . = 0x20000000;
+  . = 0x4000;
 
   .text :
   {
