@@ -54,7 +54,7 @@ import sys
 makefile = Path(sys.argv[1])
 source = makefile.read_text()
 old = 'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
-new = 'LOADER_LDFLAGS$1 += -no-pie -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
+new = 'LOADER_LDFLAGS$1 += -no-pie -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext-segment=0x1fffc000,-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
 if new not in source:
     if source.count(old) != 1:
         raise SystemExit("Could not apply ARM32 fixed-address non-PIE loader patch")
@@ -184,11 +184,58 @@ done
 # A PIE loader is unsafe here: Android ASLR moves it away from LOADER_ADDRESS,
 # but the PRoot trampoline still branches to that fixed address. Fail the CI
 # build immediately rather than shipping an ARM32 runtime that SIGSEGVs at boot.
-"$READELF" -h "$NATIVE_OUT/libproot-loader.so" | grep -Eq 'Type:[[:space:]]+EXEC'
-"$READELF" -h "$NATIVE_OUT/libproot-loader.so" | grep -Eq 'Entry point address:[[:space:]]+0x20000000'
-if "$READELF" -l "$NATIVE_OUT/libproot-loader.so" | grep -q 'INTERP'; then
-  echo "ARM32 PRoot loader must be static and have no PT_INTERP segment" >&2
-  exit 1
-fi
+python3 - "$NATIVE_OUT/libproot-loader.so" <<'PY'
+import struct
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+data = path.read_bytes()
+if data[:4] != b"\\x7fELF" or data[4] != 1 or data[5] != 1:
+    raise SystemExit("ARM32 PRoot loader is not a little-endian ELF32 binary")
+
+e_type, e_machine = struct.unpack_from("<HH", data, 16)
+e_entry = struct.unpack_from("<I", data, 24)[0]
+e_phoff = struct.unpack_from("<I", data, 28)[0]
+e_phentsize, e_phnum = struct.unpack_from("<HH", data, 42)
+
+if e_type != 2 or e_machine != 40 or e_entry != 0x20000000:
+    raise SystemExit(
+        f"Unexpected ARM32 loader ELF identity: type={e_type} machine={e_machine} entry=0x{e_entry:x}"
+    )
+
+loads = []
+has_interp = False
+for index in range(e_phnum):
+    offset = e_phoff + index * e_phentsize
+    p_type, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_flags, p_align = struct.unpack_from(
+        "<IIIIIIII", data, offset
+    )
+    if p_type == 1:  # PT_LOAD
+        loads.append((p_vaddr, p_vaddr + p_memsz, p_flags, p_align, p_offset))
+    elif p_type == 3:  # PT_INTERP
+        has_interp = True
+
+if has_interp:
+    raise SystemExit("ARM32 PRoot loader must not contain PT_INTERP")
+if not loads:
+    raise SystemExit("ARM32 PRoot loader has no PT_LOAD segments")
+
+# Keep ELF headers and executable text in one compact address window.
+# A distant first LOAD at 0x10000 makes Android 9's ARM kernel relocate
+# the text mapping independently; the entry PC then points at an unmapped
+# fixed address. The first LOAD must be immediately below LOADER_ADDRESS.
+if min(item[0] for item in loads) != 0x1FFFC000:
+    raise SystemExit(f"Unexpected first PT_LOAD address: {min(x[0] for x in loads):#x}")
+if max(item[1] for item in loads) > 0x20010000:
+    raise SystemExit("ARM32 PRoot loader PT_LOAD range is unexpectedly large")
+if not any(start <= e_entry < end and (flags & 1) for start, end, flags, _, _ in loads):
+    raise SystemExit("ARM32 PRoot loader entry point is not covered by an executable PT_LOAD")
+if any(align < 0x4000 or ((vaddr - file_offset) & (align - 1)) != 0
+       for vaddr, _, _, align, file_offset in loads):
+    raise SystemExit("ARM32 PRoot loader PT_LOAD alignment is invalid")
+
+print("ARM32 PRoot loader verified: ET_EXEC, compact PT_LOAD layout, entry=0x20000000")
+PY
 
 echo "ARMv7 PRoot runtime built and verified in $NATIVE_OUT"
