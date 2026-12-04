@@ -29,18 +29,17 @@ def main() -> None:
     root = Path(sys.argv[1])
     source = root / "src/proot/src"
 
-    # Use the upstream ARM EABI loader base. This fork moved it from
-    # 0x10000000 to 0x20000000; on the target Android 9 ARM32 device the
-    # kernel maps the loader's executable PT_LOAD at 0x26400000 while the
-    # entry register remains 0x20000000. Test the upstream base as a
-    # controlled compatibility change; guest executable/interpreter PIC
-    # ranges remain 0x0f000000 and 0x1f000000.
+    # Keep the ARM32 PRoot loader above the guest executable and interpreter
+    # PIC ranges. Chromium's ET_DYN image starts at 0x0f000000 and can extend
+    # past 0x10000000, overwriting the loader's fixed text page there. The
+    # projector runtime log confirms that exact overlap (SIGSEGV at 0x100000e8).
+    # 0x20000000 avoids both the Chromium image and the interpreter at 0x1f000000.
     patch_once(
         source / "arch.h",
         [
             (
-                "#define LOADER_ADDRESS 0x20000000",
                 "#define LOADER_ADDRESS 0x10000000",
+                "#define LOADER_ADDRESS 0x20000000",
             )
         ],
     )
