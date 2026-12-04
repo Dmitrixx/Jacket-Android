@@ -265,16 +265,16 @@ def main() -> None:
         [
             (
                 "\tloader_path = get_loader_path(tracee);\n\tif (loader_path == NULL)\n",
-                """\tloader_path = get_loader_path(tracee);
-\tnote(tracee, INFO, INTERNAL, "selected PRoot loader path: %s",
-\t\tloader_path != NULL ? loader_path : "<null>");
-\tif (loader_path != NULL && access(loader_path, X_OK) < 0) {
-\t\tnote(tracee, WARNING, SYSTEM,
-\t\t\t"selected PRoot loader is not executable: %s (errno=%d)",
-\t\t\tloader_path, errno);
-\t\treturn -errno;
-\t}
-\tif (loader_path == NULL)
+                """    loader_path = get_loader_path(tracee);
+    note(tracee, INFO, INTERNAL, "selected PRoot loader path: %s",
+         loader_path != NULL ? loader_path : "<null>");
+    if (loader_path != NULL && access(loader_path, X_OK) < 0) {
+        note(tracee, WARNING, SYSTEM,
+             "selected PRoot loader is not executable: %s (errno=%d)",
+             loader_path, errno);
+        return -errno;
+    }
+    if (loader_path == NULL)
 """,
             ),
         ],
@@ -291,30 +291,31 @@ def main() -> None:
             ),
             (
                 "\t\t\t\t\t(unsigned long) peek_reg(tracee, CURRENT, STACK_POINTER));\n",
-                """\t\t\t\t\t(unsigned long) peek_reg(tracee, CURRENT, STACK_POINTER));
-\t\t\t\t{
-\t\t\t\t\tchar maps_path[64];
-\t\t\t\t\tchar maps_line[256];
-\t\t\t\t\tunsigned long pc = (unsigned long) peek_reg(tracee, CURRENT, INSTR_POINTER);
-\t\t\t\t\tbool pc_mapped = false;
-\t\t\t\t\tFILE *maps_file;
-\t\t\t\t\tsnprintf(maps_path, sizeof(maps_path), "/proc/%d/maps", tracee->pid);
-\t\t\t\t\tmaps_file = fopen(maps_path, "r");
-\t\t\t\t\tif (maps_file != NULL) {
-\t\t\t\t\t\twhile (fgets(maps_line, sizeof(maps_line), maps_file) != NULL) {
-\t\t\t\t\t\t\tunsigned long map_start = 0;
-\t\t\t\t\t\t\tunsigned long map_end = 0;
-\t\t\t\t\t\t\tif (sscanf(maps_line, "%lx-%lx", &map_start, &map_end) == 2 &&
-\t\t\t\t\t\t\t    pc >= map_start && pc < map_end) {
-\t\t\t\t\t\t\t\tnote(tracee, INFO, INTERNAL, "SIGSEGV PC mapping: %s", maps_line);
-\t\t\t\t\t\t\t\tpc_mapped = true;
-\t\t\t\t\t\t\t}
-\t\t\t\t\t\t}
-\t\t\t\t\tfclose(maps_file);
-\t\t\t\t\t}
-\t\t\t\t\tif (!pc_mapped)
-\t\t\t\t\t\tnote(tracee, WARNING, INTERNAL, "SIGSEGV PC %#lx has no mapping in %s", pc, maps_path);
-\t\t\t\t}
+                """                    (unsigned long) peek_reg(tracee, CURRENT, STACK_POINTER));
+                {
+                    char maps_path[64];
+                    char maps_line[256];
+                    unsigned long pc = (unsigned long) peek_reg(tracee, CURRENT, INSTR_POINTER);
+                    bool pc_mapped = false;
+                    FILE *maps_file;
+                    snprintf(maps_path, sizeof(maps_path), "/proc/%d/maps", tracee->pid);
+                    maps_file = fopen(maps_path, "r");
+                    if (maps_file != NULL) {
+                        while (fgets(maps_line, sizeof(maps_line), maps_file) != NULL) {
+                            unsigned long map_start = 0;
+                            unsigned long map_end = 0;
+                            if (sscanf(maps_line, "%lx-%lx", &map_start, &map_end) == 2 &&
+                                pc >= map_start && pc < map_end) {
+                                note(tracee, INFO, INTERNAL, "SIGSEGV PC mapping: %s", maps_line);
+                                pc_mapped = true;
+                            }
+                        }
+                        fclose(maps_file);
+                    }
+                    if (!pc_mapped)
+                        note(tracee, WARNING, INTERNAL,
+                             "SIGSEGV PC %#lx has no mapping in %s", pc, maps_path);
+                }
 """,
             ),
         ],
