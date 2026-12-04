@@ -121,6 +121,9 @@ object LampacProotBootstrap {
 
         linkNativeExecutable(nativeDir, host.prefixDir, "libpr-cli.so", "bin/pr-cli")
         linkNativeExecutable(nativeDir, host.prefixDir, "libproot.so", "bin/proot")
+        // Run the packaged loader directly from nativeLibraryDir. Do not let PRoot
+        // extract a second executable copy into the writable app cache directory.
+        linkNativeExecutable(nativeDir, host.prefixDir, "libproot-loader.so", "bin/proot-loader")
 
         return ProotBootstrapResult(
             prefixDir = host.prefixDir,
