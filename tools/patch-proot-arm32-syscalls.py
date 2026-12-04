@@ -287,7 +287,7 @@ def main() -> None:
         [
             (
                 "#include <signal.h>",
-                "#include <signal.h>\\n#include <stdio.h>",
+                '#include <signal.h>\n#include <stdio.h>',
             ),
             (
                 "\t\t\t\t\t(unsigned long) peek_reg(tracee, CURRENT, STACK_POINTER));\n",
@@ -326,3 +326,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
