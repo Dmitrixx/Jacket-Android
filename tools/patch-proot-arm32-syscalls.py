@@ -295,26 +295,67 @@ def main() -> None:
                 {
                     char maps_path[64];
                     char maps_line[256];
+                    char exe_path[64];
+                    char exe_target[256];
+                    char previous_vma[256] = "<none>";
+                    char next_vma[256] = "<none>";
                     unsigned long pc = (unsigned long) peek_reg(tracee, CURRENT, INSTR_POINTER);
+                    unsigned long previous_end = 0;
+                    unsigned long next_start = ~0UL;
                     bool pc_mapped = false;
+                    bool have_previous = false;
+                    bool have_next = false;
                     FILE *maps_file;
+                    long page_size = sysconf(_SC_PAGE_SIZE);
+                    ssize_t exe_length;
+                    snprintf(exe_path, sizeof(exe_path), "/proc/%d/exe", tracee->pid);
+                    exe_length = readlink(exe_path, exe_target, sizeof(exe_target) - 1);
+                    if (exe_length >= 0) {
+                        exe_target[exe_length] = '\0';
+                        note(tracee, INFO, INTERNAL, "SIGSEGV tracee executable: %s", exe_target);
+                    } else {
+                        note(tracee, WARNING, INTERNAL,
+                             "cannot read %s (errno=%d)", exe_path, errno);
+                    }
+                    note(tracee, INFO, INTERNAL,
+                         "SIGSEGV address-space probe: pid=%d pc=%#lx page-size=%ld",
+                         tracee->pid, pc, page_size);
                     snprintf(maps_path, sizeof(maps_path), "/proc/%d/maps", tracee->pid);
                     maps_file = fopen(maps_path, "r");
-                    if (maps_file != NULL) {
+                    if (maps_file == NULL) {
+                        note(tracee, WARNING, INTERNAL,
+                             "cannot open %s (errno=%d)", maps_path, errno);
+                    } else {
                         while (fgets(maps_line, sizeof(maps_line), maps_file) != NULL) {
                             unsigned long map_start = 0;
                             unsigned long map_end = 0;
-                            if (sscanf(maps_line, "%lx-%lx", &map_start, &map_end) == 2 &&
-                                pc >= map_start && pc < map_end) {
+                            if (sscanf(maps_line, "%lx-%lx", &map_start, &map_end) != 2)
+                                continue;
+                            if (pc >= map_start && pc < map_end) {
                                 note(tracee, INFO, INTERNAL, "SIGSEGV PC mapping: %s", maps_line);
                                 pc_mapped = true;
+                            } else if (map_end <= pc && map_end >= previous_end) {
+                                previous_end = map_end;
+                                snprintf(previous_vma, sizeof(previous_vma), "%s", maps_line);
+                                have_previous = true;
+                            } else if (map_start > pc && map_start < next_start) {
+                                next_start = map_start;
+                                snprintf(next_vma, sizeof(next_vma), "%s", maps_line);
+                                have_next = true;
                             }
+                            if (map_start < 0x22000000UL && map_end > 0x1e000000UL)
+                                note(tracee, INFO, INTERNAL, "SIGSEGV nearby VMA: %s", maps_line);
                         }
                         fclose(maps_file);
+                        if (!pc_mapped) {
+                            note(tracee, WARNING, INTERNAL,
+                                 "SIGSEGV PC %#lx unmapped; previous VMA: %s",
+                                 pc, have_previous ? previous_vma : "<none>");
+                            note(tracee, WARNING, INTERNAL,
+                                 "SIGSEGV PC %#lx unmapped; next VMA: %s",
+                                 pc, have_next ? next_vma : "<none>");
+                        }
                     }
-                    if (!pc_mapped)
-                        note(tracee, WARNING, INTERNAL,
-                             "SIGSEGV PC %#lx has no mapping in %s", pc, maps_path);
                 }
 """,
             ),
