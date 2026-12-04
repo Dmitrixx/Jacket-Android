@@ -54,7 +54,7 @@ import sys
 makefile = Path(sys.argv[1])
 source = makefile.read_text()
 old = 'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
-new = 'LOADER_LDFLAGS$1 += -no-pie -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext-segment=0x1fffc000,-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
+new = 'LOADER_LDFLAGS$1 += -no-pie -static -nostdlib -Wl$(BUILD_ID_NONE),--image-base=0x1fffc000,-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
 if new not in source:
     if source.count(old) != 1:
         raise SystemExit("Could not apply ARM32 fixed-address non-PIE loader patch")
