@@ -818,14 +818,14 @@ internal fun buildLampacSystemPackagesInstallCommand(
         LampacRuntimeArchitecture.ARM64 -> ""
         LampacRuntimeArchitecture.ARM32 ->
             "echo '__LAMPAC_STAGE=browser-diagnostics' && " +
-                "dpkg-query -W -f='\${binary:Package} \${Version} \${Architecture}\\\\n' chromium chromium-common chromium-sandbox libunwind8 libgcc-s1 libstdc++6 2>&1 || true; " +
+                "dpkg-query -W -f='\${binary:Package} \${Version} \${Architecture}\\n' chromium chromium-common chromium-sandbox libunwind8 libgcc-s1 libstdc++6 2>&1 || true; " +
                 "echo '--- /usr/bin/chromium launcher (first 30 lines) ---'; sed -n '1,30p' /usr/bin/chromium 2>&1 || true; " +
                 "echo '--- /usr/lib/chromium/chromium dependencies ---'; ldd /usr/lib/chromium/chromium 2>&1 || true; " +
                 "echo '__LAMPAC_STAGE=runtime-validation' && " +
                 "test -x /usr/lib/chromium/chromium && " +
                 "if /usr/lib/chromium/chromium --version; then " +
                 "echo 'ARM32 Chromium direct binary probe passed'; " +
-                "else browser_status=\\$?; echo \"ARM32 Chromium direct binary failed: \\$browser_status\"; exit \"\\$browser_status\"; fi && " +
+                "else browser_status=\$?; echo \"ARM32 Chromium direct binary failed: \$browser_status\"; exit \"\$browser_status\"; fi && " +
                 "test -x /usr/bin/chromium && chromium --version && "
     }
 
