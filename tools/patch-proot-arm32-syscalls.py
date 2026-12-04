@@ -258,6 +258,28 @@ def main() -> None:
         ],
     )
 
+
+    # Report exactly which loader executable PRoot selected. PROOT_LOADER is
+    # intended to bypass extraction into cache; this confirms whether that
+    # override reached the native PRoot process and whether the file is X_OK.
+    patch_once(
+        source / "execve/enter.c",
+        [
+            (
+                "\tloader_path = get_loader_path(tracee);\n\tif (loader_path == NULL)\n",
+                "\tloader_path = get_loader_path(tracee);\n"
+                "\tnote(tracee, INFO, INTERNAL, \\\"selected PRoot loader path: %s\\\",\\n"
+                "\t\tloader_path != NULL ? loader_path : \\\"<null>\\\");\n"
+                "\tif (loader_path != NULL && access(loader_path, X_OK) < 0) {\n"
+                "\t\tnote(tracee, WARNING, SYSTEM, \\\"selected PRoot loader is not executable: %s (errno=%d)\\\",\n"
+                "\t\t\tloader_path, errno);\n"
+                "\t\treturn -errno;\n"
+                "\t}\n"
+                "\tif (loader_path == NULL)\n",
+            )
+        ],
+    )
+
     print("ARM32 PRoot syscall compatibility patches applied and verified.")
 
 
