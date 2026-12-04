@@ -814,6 +814,21 @@ internal fun buildLampacSystemPackagesInstallCommand(
                 "ln -sf /usr/bin/chromium /usr/bin/google-chrome-stable && "
     }
 
+    val browserRuntimeProbe = when (architecture) {
+        LampacRuntimeArchitecture.ARM64 -> ""
+        LampacRuntimeArchitecture.ARM32 ->
+            "echo '__LAMPAC_STAGE=browser-diagnostics' && " +
+                "dpkg-query -W -f='\${binary:Package} \${Version} \${Architecture}\\\\n' chromium chromium-common chromium-sandbox libunwind8 libgcc-s1 libstdc++6 2>&1 || true; " +
+                "echo '--- /usr/bin/chromium launcher (first 30 lines) ---'; sed -n '1,30p' /usr/bin/chromium 2>&1 || true; " +
+                "echo '--- /usr/lib/chromium/chromium dependencies ---'; ldd /usr/lib/chromium/chromium 2>&1 || true; " +
+                "echo '__LAMPAC_STAGE=runtime-validation' && " +
+                "test -x /usr/lib/chromium/chromium && " +
+                "if /usr/lib/chromium/chromium --version; then " +
+                "echo 'ARM32 Chromium direct binary probe passed'; " +
+                "else browser_status=\\$?; echo \"ARM32 Chromium direct binary failed: \\$browser_status\"; exit \"\\$browser_status\"; fi && " +
+                "test -x /usr/bin/chromium && chromium --version && "
+    }
+
     return buildLampacOfflineDpkgCommand(
         "echo '__LAMPAC_STAGE=apt-update' && apt-get update && " +
             // The init metapackage defaults to systemd-sysv. PRoot is not PID 1,
@@ -827,8 +842,11 @@ internal fun buildLampacSystemPackagesInstallCommand(
             "libgstreamer-plugins-base1.0-0 libgstreamer1.0-0 && " +
             "echo '__LAMPAC_STAGE=browser-package' && " + browserInstall +
             "test -x /usr/bin/node && node --version && " +
-            "echo '__LAMPAC_STAGE=runtime-validation' && " +
-            "test -x /usr/bin/chromium && chromium --version && ffmpeg -version && gst-inspect-1.0 --version && " +
+            browserRuntimeProbe +
+            (if (architecture == LampacRuntimeArchitecture.ARM64) {
+                "echo '__LAMPAC_STAGE=runtime-validation' && test -x /usr/bin/chromium && chromium --version && "
+            } else "") +
+            "ffmpeg -version && gst-inspect-1.0 --version && " +
             "echo '__LAMPAC_STAGE=apt-cleanup' && apt-get clean && rm -rf /var/lib/apt/lists/*"
     )
 }
