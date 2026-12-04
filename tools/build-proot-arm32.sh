@@ -57,7 +57,7 @@ makefile = Path(sys.argv[1])
 linker_script = Path(sys.argv[2]).resolve()
 source = makefile.read_text()
 old = 'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
-new = f'LOADER_LDFLAGS$1 += -pie -static -nostdlib -Wl$(BUILD_ID_NONE),-T,{linker_script},-z,noexecstack,-z,max-page-size=16384'
+new = f'LOADER_LDFLAGS$1 += -shared -Bsymbolic -nostdlib -Wl$(BUILD_ID_NONE),--no-undefined,-T,{linker_script},-z,noexecstack,-z,max-page-size=16384'
 if new not in source:
     if source.count(old) != 1:
         raise SystemExit("Could not apply single-PT_LOAD ARM32 loader linker script")
@@ -208,6 +208,21 @@ if e_type != 3 or e_machine != 40 or e_entry != 0x4000:
         f"Unexpected ARM32 loader ELF identity: type={e_type} machine={e_machine} entry=0x{e_entry:x}"
     )
 
+# A static ET_DYN trampoline has no dynamic linker to process relocations.
+# Refuse any non-empty SHT_REL/SHT_RELA section: -Bsymbolic should resolve
+# every reference to code/data inside this self-contained loader.
+e_shoff = struct.unpack_from("<I", data, 32)[0]
+e_shentsize, e_shnum = struct.unpack_from("<HH", data, 46)
+if e_shentsize != 40 or e_shoff == 0:
+    raise SystemExit("ARM32 PRoot loader is missing its ELF section table")
+for index in range(e_shnum):
+    sh_offset = e_shoff + index * e_shentsize
+    sh_name, sh_type, sh_flags, sh_addr, sh_offset_file, sh_size, sh_link, sh_info, sh_addralign, sh_entsize = struct.unpack_from(
+        "<IIIIIIIIII", data, sh_offset
+    )
+    if sh_type in (4, 9) and sh_size != 0:  # SHT_RELA / SHT_REL
+        raise SystemExit(f"ARM32 PRoot loader contains runtime relocations (section type={sh_type}, size={sh_size})")
+
 loads = []
 has_interp = False
 for index in range(e_phnum):
@@ -238,7 +253,7 @@ if not (start <= e_entry < end and (flags & 1)):
 if align < 0x4000 or ((start - file_offset) & (align - 1)) != 0:
     raise SystemExit("ARM32 PRoot loader PT_LOAD alignment is invalid")
 
-print("ARM32 PRoot loader verified: static ET_DYN, one PT_LOAD, relative entry=0x4000")
+print("ARM32 PRoot loader verified: relocation-free ET_DYN, one PT_LOAD, relative entry=0x4000")
 PY
 
 echo "ARMv7 PRoot runtime built and verified in $NATIVE_OUT"
