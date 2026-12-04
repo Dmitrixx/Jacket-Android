@@ -42,22 +42,25 @@ if old not in source:
 build_script.write_text(source.replace(old, new, 1))
 PY
 
-# The loader is executed by the Android kernel as a fixed-address trampoline.
-# NDK Clang defaults to PIE, which makes the kernel relocate this ET_DYN image
-# (observed at 0x26400000) while PRoot branches to LOADER_ADDRESS (0x20000000).
-# Link the ARM32 loader as ET_EXEC so its PT_LOAD segments really land at the
-# fixed address expected by PRoot.
-python3 - "$PR_ROOT/src/proot/src/GNUmakefile" <<'PY'
+# Android 9 on the projector maps the header and code PT_LOAD segments of
+# the packaged ARM32 loader at different addresses: the header stays at
+# 0x1fffc000 while the entry code is moved to 0x26400000. PRoot still branches
+# to 0x20000000 and crashes. Use a custom linker script that places the ELF
+# headers, program headers and entry code inside one fixed PT_LOAD.
+LOADER_LINKER_SCRIPT="$ROOT/tools/proot-arm32-loader.ld"
+test -s "$LOADER_LINKER_SCRIPT"
+python3 - "$PR_ROOT/src/proot/src/GNUmakefile" "$LOADER_LINKER_SCRIPT" <<'PY'
 from pathlib import Path
 import sys
 
 makefile = Path(sys.argv[1])
+linker_script = Path(sys.argv[2]).resolve()
 source = makefile.read_text()
 old = 'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
-new = 'LOADER_LDFLAGS$1 += -no-pie -static -nostdlib -Wl$(BUILD_ID_NONE),--image-base=0x1fffc000,-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
+new = f'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-T,{linker_script},-z,noexecstack,-z,max-page-size=16384'
 if new not in source:
     if source.count(old) != 1:
-        raise SystemExit("Could not apply ARM32 fixed-address non-PIE loader patch")
+        raise SystemExit("Could not apply single-PT_LOAD ARM32 loader linker script")
     source = source.replace(old, new, 1)
     makefile.write_text(source)
 PY
@@ -181,9 +184,10 @@ for binary in "$NATIVE_OUT/libpr-cli.so" "$NATIVE_OUT/libproot.so" "$NATIVE_OUT/
   "$READELF" -h "$binary" | grep -Eq 'Machine:[[:space:]]+ARM'
 done
 
-# A PIE loader is unsafe here: Android ASLR moves it away from LOADER_ADDRESS,
-# but the PRoot trampoline still branches to that fixed address. Fail the CI
-# build immediately rather than shipping an ARM32 runtime that SIGSEGVs at boot.
+# The loader must be ET_EXEC and its single PT_LOAD must contain both the
+# ELF headers and executable entry point. This avoids split-segment relocation
+# observed on the Android 9 projector kernel. Fail CI rather than packaging a
+# loader whose fixed entry address is not executable.
 python3 - "$NATIVE_OUT/libproot-loader.so" <<'PY'
 import struct
 import sys
@@ -218,24 +222,23 @@ for index in range(e_phnum):
 
 if has_interp:
     raise SystemExit("ARM32 PRoot loader must not contain PT_INTERP")
-if not loads:
-    raise SystemExit("ARM32 PRoot loader has no PT_LOAD segments")
+if len(loads) != 1:
+    raise SystemExit(f"ARM32 PRoot loader must have exactly one PT_LOAD; found {len(loads)}")
 
-# Keep ELF headers and executable text in one compact address window.
-# A distant first LOAD at 0x10000 makes Android 9's ARM kernel relocate
-# the text mapping independently; the entry PC then points at an unmapped
-# fixed address. The first LOAD must be immediately below LOADER_ADDRESS.
-if min(item[0] for item in loads) != 0x1FFFC000:
-    raise SystemExit(f"Unexpected first PT_LOAD address: {min(x[0] for x in loads):#x}")
-if max(item[1] for item in loads) > 0x20010000:
+# The full executable image must be mapped as one segment. On the affected
+# Android 9 kernel, separate header/text LOADs were mapped at 0x1fffc000 and
+# 0x26400000 respectively, while e_entry remained 0x20000000.
+start, end, flags, align, file_offset = loads[0]
+if start != 0x1FFFC000 or file_offset != 0:
+    raise SystemExit(f"Unexpected single PT_LOAD origin: vaddr={start:#x} offset={file_offset:#x}")
+if end > 0x20010000:
     raise SystemExit("ARM32 PRoot loader PT_LOAD range is unexpectedly large")
-if not any(start <= e_entry < end and (flags & 1) for start, end, flags, _, _ in loads):
-    raise SystemExit("ARM32 PRoot loader entry point is not covered by an executable PT_LOAD")
-if any(align < 0x4000 or ((vaddr - file_offset) & (align - 1)) != 0
-       for vaddr, _, _, align, file_offset in loads):
+if not (start <= e_entry < end and (flags & 1)):
+    raise SystemExit("ARM32 PRoot loader entry point is not covered by its executable PT_LOAD")
+if align < 0x4000 or ((start - file_offset) & (align - 1)) != 0:
     raise SystemExit("ARM32 PRoot loader PT_LOAD alignment is invalid")
 
-print("ARM32 PRoot loader verified: ET_EXEC, compact PT_LOAD layout, entry=0x20000000")
+print("ARM32 PRoot loader verified: ET_EXEC, one fixed PT_LOAD, entry=0x20000000")
 PY
 
 echo "ARMv7 PRoot runtime built and verified in $NATIVE_OUT"
