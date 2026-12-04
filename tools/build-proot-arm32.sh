@@ -76,6 +76,23 @@ if source.strip() != replacement.strip():
     path.write_text(replacement)
 PY
 
+# Use real ELF TLS for every PRoot translation unit, not Clang's emulated-TLS
+# runtime. Upstream added this after the pinned revision; the .tdata sentinel
+# below supplies the Bionic-aligned PT_TLS segment for 32-bit ARM.
+python3 - "$PR_ROOT/scripts/build.sh" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old = 'local cflags="--sysroot=${sysroot} -I${sysroot}/usr/include -ffile-prefix-map=${PROJECT_ROOT}/="'
+new = 'local cflags="--sysroot=${sysroot} -I${sysroot}/usr/include -ffile-prefix-map=${PROJECT_ROOT}/= -fno-emulated-tls"'
+if new not in source:
+    if source.count(old) != 1:
+        raise SystemExit("Could not enable real ELF TLS for the ARM32 PRoot build")
+    path.write_text(source.replace(old, new, 1))
+PY
+
 # Force the TLS sentinel to remain in the static executable. This is also
 # safe if LLD is later invoked with section garbage collection enabled.
 python3 - "$PR_ROOT/scripts/build.sh" <<'PY'
