@@ -40,57 +40,18 @@ if old not in source:
 build_script.write_text(source.replace(old, new, 1))
 PY
 
-# Bionic's ARM32 static-TLS layout requires the PT_TLS segment itself to
-# begin on a 32-byte boundary (p_vaddr % p_align == 0). A C __thread variable
-# with aligned(64) was not sufficient: Clang emitted the TLS section with the
-# original 8-byte alignment, so the post-link verifier still saw p_vaddr%32=24.
-#
-# Emit a real, initialized SHF_TLS .tdata input section with sh_addralign=64.
-# Put the sentinel first in this dedicated object file and force its symbol
-# into the final link, so it cannot be discarded as an unreferenced section.
+# Use the upstream native ELF TLS sentinel. Do not replace it with a hand-written
+# .tdata section: the compiler must lay out the real __thread object using the
+# same TLS model as PRoot's other translation units. The build below adds
+# -fno-emulated-tls and the verifier checks the final Bionic PT_TLS segment.
 python3 - "$PR_ROOT/src/proot/src/tls-align.c" <<'PY'
 from pathlib import Path
 import sys
 
 path = Path(sys.argv[1])
-source = path.read_text()
-replacement = r'''__asm__(
-    ".section .tdata,\"awT\",%progbits\n"
-    ".balign 64\n"
-    ".globl _tls_align_dummy\n"
-    ".type _tls_align_dummy,%object\n"
-    "_tls_align_dummy:\n"
-    ".byte 1\n"
-    ".zero 63\n"
-    ".size _tls_align_dummy,64\n"
-    ".previous\n"
-);
-'''
-if source.strip() != replacement.strip():
-    accepted = (
-        "__attribute__((aligned(64))) __thread char _tls_align_dummy[64] __attribute__((used));",
-        "__attribute__((aligned(64))) __thread char _tls_align_dummy[64] __attribute__((used)) = { 1 };",
-    )
-    if source.strip() not in accepted:
-        raise SystemExit("Unexpected upstream tls-align.c; refusing an unsafe overwrite")
-    path.write_text(replacement)
-PY
-
-# Use real ELF TLS for every PRoot translation unit, not Clang's emulated-TLS
-# runtime. Upstream added this after the pinned revision; the .tdata sentinel
-# below supplies the Bionic-aligned PT_TLS segment for 32-bit ARM.
-python3 - "$PR_ROOT/scripts/build.sh" <<'PY'
-from pathlib import Path
-import sys
-
-path = Path(sys.argv[1])
-source = path.read_text()
-old = 'local cflags="--sysroot=${sysroot} -I${sysroot}/usr/include -ffile-prefix-map=${PROJECT_ROOT}/="'
-new = 'local cflags="--sysroot=${sysroot} -I${sysroot}/usr/include -ffile-prefix-map=${PROJECT_ROOT}/= -fno-emulated-tls"'
-if new not in source:
-    if source.count(old) != 1:
-        raise SystemExit("Could not enable real ELF TLS for the ARM32 PRoot build")
-    path.write_text(source.replace(old, new, 1))
+expected = "__attribute__((aligned(64))) __thread char _tls_align_dummy[64] __attribute__((used));"
+if path.read_text().strip() != expected:
+    raise SystemExit("Unexpected upstream tls-align.c; refusing to build an unverified ARM32 TLS sentinel")
 PY
 
 # Force the TLS sentinel to remain in the static executable. This is also
