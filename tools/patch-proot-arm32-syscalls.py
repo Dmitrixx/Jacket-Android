@@ -29,17 +29,15 @@ def main() -> None:
     root = Path(sys.argv[1])
     source = root / "src/proot/src"
 
-    # Keep the ARM32 PRoot loader above the guest executable and interpreter
-    # PIC ranges. Chromium's ET_DYN image starts at 0x0f000000 and can extend
-    # past 0x10000000, overwriting the loader's fixed text page there. The
-    # projector runtime log confirms that exact overlap (SIGSEGV at 0x100000e8).
-    # 0x20000000 avoids both the Chromium image and the interpreter at 0x1f000000.
+    # Android 9 relocates this ET_DYN loader at exec time. Its entry is a
+    # relative offset (0x4000), not a fixed virtual address. Keep the build's
+    # diagnostic/load-address macro in sync with the linker script.
     patch_once(
         source / "arch.h",
         [
             (
-                "#define LOADER_ADDRESS 0x10000000",
                 "#define LOADER_ADDRESS 0x20000000",
+                "#define LOADER_ADDRESS 0x00004000",
             )
         ],
     )
