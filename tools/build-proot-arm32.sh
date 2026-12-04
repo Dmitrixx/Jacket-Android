@@ -57,7 +57,7 @@ makefile = Path(sys.argv[1])
 linker_script = Path(sys.argv[2]).resolve()
 source = makefile.read_text()
 old = 'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-Ttext=$(LOADER_ADDRESS$1),--rosegment,-z,noexecstack,-z,max-page-size=16384'
-new = f'LOADER_LDFLAGS$1 += -static -nostdlib -Wl$(BUILD_ID_NONE),-T,{linker_script},-z,noexecstack,-z,max-page-size=16384'
+new = f'LOADER_LDFLAGS$1 += -pie -static -nostdlib -Wl$(BUILD_ID_NONE),-T,{linker_script},-z,noexecstack,-z,max-page-size=16384'
 if new not in source:
     if source.count(old) != 1:
         raise SystemExit("Could not apply single-PT_LOAD ARM32 loader linker script")
@@ -184,10 +184,10 @@ for binary in "$NATIVE_OUT/libpr-cli.so" "$NATIVE_OUT/libproot.so" "$NATIVE_OUT/
   "$READELF" -h "$binary" | grep -Eq 'Machine:[[:space:]]+ARM'
 done
 
-# The loader must be ET_EXEC and its single PT_LOAD must contain both the
-# ELF headers and executable entry point. This avoids split-segment relocation
-# observed on the Android 9 projector kernel. Fail CI rather than packaging a
-# loader whose fixed entry address is not executable.
+# Android 9 relocates this ET_DYN image at exec time. Its sole PT_LOAD begins
+# at virtual address zero and _start is at offset 0x4000; the kernel adds the
+# same load bias to the mapping and e_entry. Fail CI if the loader is not truly
+# position independent or contains a second load segment/interpreter.
 python3 - "$NATIVE_OUT/libproot-loader.so" <<'PY'
 import struct
 import sys
@@ -203,7 +203,7 @@ e_entry = struct.unpack_from("<I", data, 24)[0]
 e_phoff = struct.unpack_from("<I", data, 28)[0]
 e_phentsize, e_phnum = struct.unpack_from("<HH", data, 42)
 
-if e_type != 2 or e_machine != 40 or e_entry != 0x20000000:
+if e_type != 3 or e_machine != 40 or e_entry != 0x4000:
     raise SystemExit(
         f"Unexpected ARM32 loader ELF identity: type={e_type} machine={e_machine} entry=0x{e_entry:x}"
     )
@@ -225,20 +225,20 @@ if has_interp:
 if len(loads) != 1:
     raise SystemExit(f"ARM32 PRoot loader must have exactly one PT_LOAD; found {len(loads)}")
 
-# The full executable image must be mapped as one segment. On the affected
-# Android 9 kernel, separate header/text LOADs were mapped at 0x1fffc000 and
-# 0x26400000 respectively, while e_entry remained 0x20000000.
+# ET_DYN is loaded with a kernel-selected load bias. Keep the image base
+# at zero, the file offset at zero and its entry point at executable offset
+# 0x4000 so the kernel relocates both together.
 start, end, flags, align, file_offset = loads[0]
-if start != 0x1FFFC000 or file_offset != 0:
-    raise SystemExit(f"Unexpected single PT_LOAD origin: vaddr={start:#x} offset={file_offset:#x}")
-if end > 0x20010000:
+if start != 0 or file_offset != 0:
+    raise SystemExit(f"Unexpected ARM32 ET_DYN PT_LOAD origin: vaddr={start:#x} offset={file_offset:#x}")
+if end > 0x10000:
     raise SystemExit("ARM32 PRoot loader PT_LOAD range is unexpectedly large")
 if not (start <= e_entry < end and (flags & 1)):
     raise SystemExit("ARM32 PRoot loader entry point is not covered by its executable PT_LOAD")
 if align < 0x4000 or ((start - file_offset) & (align - 1)) != 0:
     raise SystemExit("ARM32 PRoot loader PT_LOAD alignment is invalid")
 
-print("ARM32 PRoot loader verified: ET_EXEC, one fixed PT_LOAD, entry=0x20000000")
+print("ARM32 PRoot loader verified: static ET_DYN, one PT_LOAD, relative entry=0x4000")
 PY
 
 echo "ARMv7 PRoot runtime built and verified in $NATIVE_OUT"
