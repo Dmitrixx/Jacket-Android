@@ -54,6 +54,24 @@ if path.read_text().strip() != expected:
     raise SystemExit("Unexpected upstream tls-align.c; refusing to build an unverified ARM32 TLS sentinel")
 PY
 
+# Compile PRoot with native ELF TLS, not Clang's emulated TLS runtime.
+# Without this, the aligned __thread sentinel is emitted as an emutls helper,
+# PT_TLS stays at 8-byte alignment, and Bionic ARM32 sees a non-zero TLS skew.
+python3 - "$PR_ROOT/scripts/build.sh" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old = 'local cflags="--sysroot=${sysroot} -I${sysroot}/usr/include -ffile-prefix-map=${PROJECT_ROOT}/="'
+new = 'local cflags="--sysroot=${sysroot} -I${sysroot}/usr/include -ffile-prefix-map=${PROJECT_ROOT}/= -fno-emulated-tls"'
+if new not in source:
+    if source.count(old) != 1:
+        raise SystemExit("Could not enable native ELF TLS for the ARM32 PRoot build")
+    source = source.replace(old, new, 1)
+    path.write_text(source)
+PY
+
 # Force the TLS sentinel to remain in the static executable. This is also
 # safe if LLD is later invoked with section garbage collection enabled.
 python3 - "$PR_ROOT/scripts/build.sh" <<'PY'
