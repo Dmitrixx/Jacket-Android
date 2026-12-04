@@ -29,6 +29,22 @@ def main() -> None:
     root = Path(sys.argv[1])
     source = root / "src/proot/src"
 
+    # Use the upstream ARM EABI loader base. This fork moved it from
+    # 0x10000000 to 0x20000000; on the target Android 9 ARM32 device the
+    # kernel maps the loader's executable PT_LOAD at 0x26400000 while the
+    # entry register remains 0x20000000. Test the upstream base as a
+    # controlled compatibility change; guest executable/interpreter PIC
+    # ranges remain 0x0f000000 and 0x1f000000.
+    patch_once(
+        source / "arch.h",
+        [
+            (
+                "#define LOADER_ADDRESS 0x20000000",
+                "#define LOADER_ADDRESS 0x10000000",
+            )
+        ],
+    )
+
     patch_once(
         source / "syscall/sysnums.list",
         [
