@@ -24,10 +24,21 @@ class LampacEmbeddedConfigTest {
         assertTrue(config.getJSONObject("gst").getBoolean("enable"))
         assertTrue(config.getJSONObject("gst").getBoolean("transcodeAVI"))
         val torrServer = config.getJSONObject("TorrServer")
-        assertEquals("MatriX.135", torrServer.getString("releases"))
+        assertEquals("MatriX.152", torrServer.getString("releases"))
         assertEquals("ts", torrServer.getString("defaultPasswd"))
         assertEquals(9085, torrServer.getInt("tsport"))
         assertTrue(torrServer.getBoolean("checkfile"))
+    }
+
+    @Test
+    fun preservesCustomTorrServerReleasePin() {
+        val config = JSONObject().put(
+            "TorrServer",
+            JSONObject().put("releases", "MatriX.149")
+        )
+
+        assertTrue(LampacEmbeddedConfig.ensureTorrServerDefaults(config))
+        assertEquals("MatriX.149", config.getJSONObject("TorrServer").getString("releases"))
     }
 
     @Test
@@ -43,7 +54,7 @@ class LampacEmbeddedConfigTest {
         val torrServer = config.getJSONObject("TorrServer")
         assertEquals(10001, torrServer.getInt("tsport"))
         assertEquals("my-password", torrServer.getString("defaultPasswd"))
-        assertEquals("MatriX.135", torrServer.getString("releases"))
+        assertEquals("MatriX.152", torrServer.getString("releases"))
         assertFalse(torrServer.getBoolean("rdb"))
         assertEquals(0, torrServer.getInt("group"))
         assertTrue(torrServer.getBoolean("checkfile"))
