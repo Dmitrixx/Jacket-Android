@@ -335,6 +335,16 @@ object LampacEmbeddedConfig {
                 pidTor.put("redapi", BASE_URL)
                 changed = true
             }
+            // If the local JacRed API is protected, PidTor must send the same
+            // configured key when querying the in-process API.
+            val localJacRedApiKey = config.optJSONObject("JacRed")
+                ?.optString("apikey")
+                .orEmpty()
+                .trim()
+            if (localJacRedApiKey.isNotBlank() && pidTor.optString("apikey").isBlank()) {
+                pidTor.put("apikey", localJacRedApiKey)
+                changed = true
+            }
         }
 
         val filmix = config.optJSONObject("Filmix") ?: JSONObject().also {
