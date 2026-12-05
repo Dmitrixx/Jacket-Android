@@ -143,7 +143,7 @@ class LampacTorrServerCompatibilityPatchesTest {
         val repaired = LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(legacyPatched)
 
         assertTrue(
-            Regex("""(?s)if \\(downloaded\\)\\s*\\{\\s*Bash\\.Comand\\([^;]*chmod[^;]*;\\s*File\\.WriteAllText\\(assetMarkerPath, desiredAssetMarker\\);\\s*Log\\.Information\\([^;]*;\\s*}\\s*else\\s*\\{\\s*Log\\.Error\\([^;]*;\\s*Bash\\.Comand\\([^;]*rm[^;]*;\\s*}""")
+            Regex("""(?s)if \(downloaded\)\s*\{\s*Bash\.Comand\([^;]*chmod[^;]*;\s*File\.WriteAllText\(assetMarkerPath, desiredAssetMarker\);\s*Log\.Information\([^;]*;\s*}\s*else\s*\{\s*Log\.Error\([^;]*;\s*Bash\.Comand\([^;]*rm[^;]*;\s*}""")
                 .containsMatchIn(repaired)
         )
         assertEquals(repaired, LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(repaired))
