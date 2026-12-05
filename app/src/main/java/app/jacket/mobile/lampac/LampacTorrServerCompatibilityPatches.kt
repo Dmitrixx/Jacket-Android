@@ -70,6 +70,22 @@ internal object LampacTorrServerCompatibilityPatches {
                             else
                                 Bash.Comand($"rm -f {tspath}");"""
 
+    private const val ORIGINAL_STDERR_HANDLER =
+        """                    tsprocess.ErrorDataReceived += (sender, args) => { };"""
+    private const val PATCHED_STDERR_HANDLER = """                    tsprocess.ErrorDataReceived += (sender, args) =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(args.Data))
+                            Log.Error("TorrServer stderr: {Message}", args.Data);
+                    };"""
+
+    private const val ORIGINAL_WAIT_BLOCK = """                    await tsprocess.WaitForExitAsync();
+                }
+                catch (Exception ex)"""
+    private const val PATCHED_WAIT_BLOCK = """                    await tsprocess.WaitForExitAsync();
+                    Log.Warning("TorrServer process exited with code {ExitCode}", tsprocess.ExitCode);
+                }
+                catch (Exception ex)"""
+
 
     data class Report(
         val filesFound: Int,
@@ -162,6 +178,18 @@ internal object LampacTorrServerCompatibilityPatches {
             ORIGINAL_LINUX_DOWNLOAD,
             PATCHED_LINUX_DOWNLOAD,
             "маркер загрузки Linux"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_STDERR_HANDLER,
+            PATCHED_STDERR_HANDLER,
+            "журнал ошибок TorrServer"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_WAIT_BLOCK,
+            PATCHED_WAIT_BLOCK,
+            "код завершения TorrServer"
         )
         return if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
     }
