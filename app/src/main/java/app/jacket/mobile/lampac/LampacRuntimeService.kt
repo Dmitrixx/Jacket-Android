@@ -257,9 +257,9 @@ class LampacRuntimeService : Service() {
             }
             when {
                 providerPatch.updatedFiles > 0 ->
-                    LampacRuntimeState.appendLog("Aladin: применено исправление длинных /proxy-ссылок.")
+                    LampacRuntimeState.appendLog("Aladin: обновлены извлечение ссылок плеера и длинные /proxy-ссылки.")
                 providerPatch.alreadyPatchedFiles > 0 ->
-                    LampacRuntimeState.appendLog("Aladin: исправление коротких /proxy-ссылок уже установлено.")
+                    LampacRuntimeState.appendLog("Aladin: извлечение ссылок и короткие /proxy-ссылки уже исправлены.")
                 providerPatch.filesFound == 0 ->
                     LampacRuntimeState.appendLog("Aladin: исходник динамического модуля не найден; проверьте комплект Lampac.")
             }
@@ -305,6 +305,39 @@ class LampacRuntimeService : Service() {
             }.onFailure { error ->
                 LampacRuntimeState.appendLog(
                     "TorrServer: не удалось проверить совместимость бинарника (" + error.javaClass.simpleName + ")."
+                )
+            }
+
+            // PidTor may need longer than the old upstream defaults while JacRed
+            // responds and TorrServer waits for the first verified torrent pieces.
+            // Extend only request/manifest wait windows; do not alter tracker filters
+            // or the user's torrent-selection settings.
+            val torrentPlaybackPatch = runCatching {
+                withContext(Dispatchers.IO) {
+                    LampacTorrentPlaybackCompatibilityPatches.apply(
+                        File(host.debianRootfsDir, "opt/lampac")
+                    )
+                }
+            }
+            torrentPlaybackPatch.onSuccess { report ->
+                if (report.updatedFiles > 0) {
+                    LampacRuntimeState.appendLog(
+                        "Торренты: увеличены тайм-ауты поиска JacRed, добавления в TorrServer " +
+                            "и получения HLS-манифеста."
+                    )
+                } else if (report.updatedFiles == 0 &&
+                    (report.pidTorFilesAlreadyPatched > 0 || report.torrServerFilesAlreadyPatched > 0)
+                ) {
+                    LampacRuntimeState.appendLog("Торренты: увеличенные тайм-ауты уже установлены.")
+                }
+                if (report.pidTorFilesFound == 0 || report.torrServerFilesFound == 0) {
+                    LampacRuntimeState.appendLog(
+                        "Торренты: не найдены все исходники PidTor/TorrServer; проверьте комплект модулей."
+                    )
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "Торренты: исправление тайм-аутов не применено (\${error.javaClass.simpleName})."
                 )
             }
 
