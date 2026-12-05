@@ -27,6 +27,49 @@ internal object LampacTorrServerCompatibilityPatches {
     System.Runtime.InteropServices.Architecture.Arm => uname.Contains("armv6") ? "arm5" : "arm7",
     _ => "amd64"
 };"""
+    private const val ORIGINAL_INSTALL_START = """            async Task install()
+            {
+                try
+                {
+                    if (conf.releases == "latest")"""
+    private const val PATCHED_INSTALL_START = """            async Task install()
+            {
+                try
+                {
+                    string assetMarkerPath = Path.Combine(homedir, ".lampa-torrserver-asset");
+                    string desiredAssetMarker = conf.releases + "|" + downloadUrl;
+                    string installedAssetMarker = File.Exists(assetMarkerPath) ? File.ReadAllText(assetMarkerPath) : null;
+                    if (File.Exists(tspath) &&
+                        !string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal))
+                    {
+                        File.Delete(tspath);
+                    }
+
+                    if (conf.releases == "latest")"""
+
+    private const val ORIGINAL_WINDOWS_DOWNLOAD = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (!success)
+                                File.Delete(tspath);"""
+    private const val PATCHED_WINDOWS_DOWNLOAD = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (success)
+                                File.WriteAllText(assetMarkerPath, desiredAssetMarker);
+                            else
+                                File.Delete(tspath);"""
+
+    private const val ORIGINAL_LINUX_DOWNLOAD = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (success)
+                                Bash.Comand($"chmod +x {tspath}");
+                            else
+                                Bash.Comand($"rm -f {tspath}");"""
+    private const val PATCHED_LINUX_DOWNLOAD = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (success)
+                            {
+                                Bash.Comand($"chmod +x {tspath}");
+                                File.WriteAllText(assetMarkerPath, desiredAssetMarker);
+                            }
+                            else
+                                Bash.Comand($"rm -f {tspath}");"""
+
 
     data class Report(
         val filesFound: Int,
@@ -90,23 +133,53 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     internal fun patchTorrServerArchitectureSource(source: String): String {
-        val originalCount = source.windowed(ORIGINAL_ARCH_DETECTION.length)
-            .count { it == ORIGINAL_ARCH_DETECTION }
-        val patchedCount = source.windowed(PATCHED_ARCH_DETECTION.length)
-            .count { it == PATCHED_ARCH_DETECTION }
+        val lineEnding = when {
+            "\r\n" in source -> "\r\n"
+            '\r' in source -> "\r"
+            else -> "\n"
+        }
+        var patched = source.replace("\r\n", "\n").replace('\r', '\n')
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_ARCH_DETECTION,
+            PATCHED_ARCH_DETECTION,
+            "выбор архитектуры"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_INSTALL_START,
+            PATCHED_INSTALL_START,
+            "маркер версии и GStreamer-бинарника"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_WINDOWS_DOWNLOAD,
+            PATCHED_WINDOWS_DOWNLOAD,
+            "маркер загрузки Windows"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_LINUX_DOWNLOAD,
+            PATCHED_LINUX_DOWNLOAD,
+            "маркер загрузки Linux"
+        )
+        return if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
+    }
 
+    private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
+        val originalCount = source.windowed(original.length).count { it == original }
+        val patchedCount = source.windowed(patched.length).count { it == patched }
         require(!(originalCount > 0 && patchedCount > 0)) {
-            "Исходник TorrServer содержит старый и исправленный выбор архитектуры одновременно."
+            "Исходник TorrServer содержит старый и новый блок одновременно: $label."
         }
         require(originalCount <= 1 && patchedCount <= 1) {
-            "В исходнике TorrServer изменилось количество блоков определения архитектуры."
+            "В исходнике TorrServer изменилось количество блоков: $label."
         }
         if (patchedCount == 1) return source
-
         require(originalCount == 1) {
-            "Не найден ожидаемый блок определения архитектуры в ModInit.cs TorrServer."
+            "Не найден ожидаемый блок TorrServer: $label."
         }
-        return source.replace(ORIGINAL_ARCH_DETECTION, PATCHED_ARCH_DETECTION)
+        return source.replace(original, patched)
     }
 
     private fun removeIncompatibleBinary(
