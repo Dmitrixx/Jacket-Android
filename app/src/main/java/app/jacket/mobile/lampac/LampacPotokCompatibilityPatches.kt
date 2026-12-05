@@ -87,7 +87,7 @@ internal object LampacPotokCompatibilityPatches {
     }
 
     internal fun patchControllerSource(source: String): String {
-        val uiLine = Regex("""(?m)^([ \t]*)"ui\.js"[ \t]*$""")
+        val uiLine = Regex("""(?m)^([ \t]*)"ui\.js",?[ \t]*$""")
         val clientLine = Regex("""(?m)^[ \t]*"lampa-client\.js"[ \t]*$""")
         val uiMatches = uiLine.findAll(source).toList()
         val clientMatches = clientLine.findAll(source).toList()
