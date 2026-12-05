@@ -67,7 +67,7 @@
                     return;
                 }
             }
-            success(json);
+            success(null, json);
         }, function (error) {
             if (failure) failure(error || new Error('Источник Поток недоступен'));
         });
@@ -109,8 +109,8 @@
             url = addParam(url, key, params[key]);
         });
 
-        requestJson(url, function (data) {
-            callback(null, Array.isArray(data) ? data : []);
+        requestJson(url, function (error, data) {
+            callback(error, Array.isArray(data) ? data : []);
         }, callback);
     }
 
