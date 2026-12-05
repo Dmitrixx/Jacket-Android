@@ -63,6 +63,8 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains("desiredAssetMarker = conf.releases + \"|\" + downloadUrl"))
         assertTrue(patched.contains("!string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal)"))
         assertTrue(patched.contains("File.WriteAllText(assetMarkerPath, desiredAssetMarker);"))
+        assertTrue(patched.contains("TorrServer binary downloaded: {Asset}"))
+        assertTrue(patched.contains("TorrServer binary download failed: {Asset}"))
         assertFalse(patched.contains(originalInstallStart))
         assertFalse(patched.contains(originalLinuxDownload))
     }
