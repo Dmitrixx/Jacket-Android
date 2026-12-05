@@ -585,57 +585,56 @@ internal object LampacTorrServerCompatibilityPatches {
     internal fun ensureLinuxDownloadBranchBraces(source: String): String {
         val linuxRegionStart = source.indexOf("string uname").takeIf { it >= 0 }
             ?: source.indexOf("uname -m")
-        require(linuxRegionStart >= 0) {
-            "Не найден участок выбора Linux-бинарника TorrServer"
+        if (linuxRegionStart < 0) return source
+
+        val lineEnding = if ("\r\n" in source) "\r\n" else "\n"
+        val normalized = source.replace("\r\n", "\n").replace('\r', '\n')
+        val lines = normalized.split('\n').toMutableList()
+        val regionStartLine = normalized.substring(0, linuxRegionStart).count { it == '\n' }
+        val linuxLines = lines.drop(regionStartLine).toMutableList()
+
+        fun isTorrServerCommand(line: String, command: String): Boolean {
+            val value = line.trim()
+            return value.contains("Bash.Comand", ignoreCase = false) &&
+                value.contains(command, ignoreCase = true) &&
+                value.contains("tspath", ignoreCase = false)
         }
-        var updatedRegion = source.substring(linuxRegionStart)
-        val chmodPattern = Regex(
-            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*chmod[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
-        )
-        val removePattern = Regex(
-            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*rm[ \t]+-f[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
-        )
-        val patchedChmod = chmodPattern.findAll(updatedRegion).single()
-        val patchedRemove = removePattern.findAll(updatedRegion)
-            .firstOrNull { it.range.first > patchedChmod.range.last }
-            ?: throw IOException("Не найден cleanup-блок Linux TorrServer после chmod")
-        val conditionPattern = Regex(
-            """(?m)^(?<indent>[ \t]*)if[ \t]*\([ \t]*(?<name>\w+)[ \t]*\)[ \t]*$"""
-        )
-        val condition = conditionPattern.findAll(updatedRegion.substring(0, patchedChmod.range.first)).lastOrNull()
-            ?: throw IOException("Не найден if-блок загрузки TorrServer перед chmod")
-        val elsePattern = Regex("""(?m)^(?<indent>[ \t]*)else[ \t]*$""")
-        val elseLine = elsePattern.findAll(updatedRegion)
-            .lastOrNull { it.range.first > patchedChmod.range.last && it.range.first < patchedRemove.range.first }
-            ?: throw IOException("Не найден else-блок загрузки TorrServer после chmod")
 
-        // These regexes are intentionally line-anchored: using \s* before
-        // '
+        val chmodIndex = linuxLines.indexOfFirst { isTorrServerCommand(it, "chmod") }
+        if (chmodIndex < 0) return source
+        val removeIndex = (chmodIndex + 1 until linuxLines.size)
+            .firstOrNull { isTorrServerCommand(linuxLines[it], "rm -f") }
+            ?: return source
 
-        fun hasOpeningBrace(after: Int): Boolean =
-            updatedRegion.substring(after).trimStart().startsWith("{")
+        val ifLinePattern = Regex("""^([ \t]*)if[ \t]*\([ \t]*\w+[ \t]*\)[ \t]*$""")
+        val ifIndex = (0 until chmodIndex).lastOrNull { ifLinePattern.matches(linuxLines[it].trimEnd('\r')) }
+            ?: return source
+        val elseIndex = (chmodIndex + 1 until removeIndex)
+            .firstOrNull { linuxLines[it].trim() == "else" }
+            ?: return source
 
-        val conditionLineAfter = lineAfter(condition.range.last, "if")
-        val elseLineAfter = lineAfter(elseLine.range.last, "else")
-        val removeLineAfter = lineAfter(patchedRemove.range.last, "rm")
-        val conditionIndent = condition.groups["indent"]?.value.orEmpty()
-        val elseIndent = elseLine.groups["indent"]?.value.orEmpty()
-        val insertions = mutableListOf<Pair<Int, String>>()
-
-        if (!hasOpeningBrace(conditionLineAfter)) {
-            insertions += conditionLineAfter to (conditionIndent + "{\n")
-            insertions += elseLine.range.first to (conditionIndent + "}\n")
+        val ifIndent = ifLinePattern.find(linuxLines[ifIndex].trimEnd('\r'))
+            ?.groups?.get(1)?.value.orEmpty()
+        if (ifIndex + 1 < linuxLines.size && linuxLines[ifIndex + 1].trim() != "{") {
+            linuxLines.add(ifIndex + 1, ifIndent + "{")
+            val shiftedElseIndex = elseIndex + 1
+            linuxLines.add(shiftedElseIndex, ifIndent + "}")
         }
-        if (!hasOpeningBrace(elseLineAfter)) {
-            insertions += elseLineAfter to (elseIndent + "{\n")
-            insertions += removeLineAfter to (elseIndent + "}\n")
-        }
-        if (insertions.isEmpty()) return source
 
-        insertions.sortedByDescending { it.first }.forEach { (position, text) ->
-            updatedRegion = updatedRegion.substring(0, position) + text + updatedRegion.substring(position)
+        val currentElseIndex = linuxLines.indexOfFirst { it.trim() == "else" && linuxLines.indexOf(it) > chmodIndex }
+            .takeIf { it >= 0 }
+            ?: return source
+        val currentRemoveIndex = (currentElseIndex + 1 until linuxLines.size)
+            .firstOrNull { isTorrServerCommand(linuxLines[it], "rm -f") }
+            ?: return source
+        val elseIndent = linuxLines[currentElseIndex].takeWhile { it == ' ' || it == '\t' }
+        if (currentElseIndex + 1 < linuxLines.size && linuxLines[currentElseIndex + 1].trim() != "{") {
+            linuxLines.add(currentElseIndex + 1, elseIndent + "{")
+            linuxLines.add(currentRemoveIndex + 2, elseIndent + "}")
         }
-        return source.substring(0, linuxRegionStart) + updatedRegion
+
+        val repaired = (lines.take(regionStartLine) + linuxLines).joinToString("\n")
+        return if (lineEnding == "\n") repaired else repaired.replace("\n", lineEnding)
     }
 
     private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
