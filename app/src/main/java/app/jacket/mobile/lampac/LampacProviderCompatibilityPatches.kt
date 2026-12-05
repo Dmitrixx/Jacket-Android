@@ -265,7 +265,7 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_VIEWPORT,
             "viewporti parser",
             Regex(
-                """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+\w+\s*=\s*[\s\S]*?viewporti[\s\S]*?string\s+viewporti\s*=\s*\w+\.Groups\[\s*1\s*]\.Value\s*;"""
+                """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+(?<matchVar>\w+)\s*=[\s\S]*?\bviewporti\b[\s\S]*?^[ \t]*string\s+viewporti\s*=\s*\k<matchVar>\s*\.\s*Groups\[\s*1\s*]\s*\.\s*Value\s*;"""
             )
         )
 
@@ -276,7 +276,7 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_FILE_LIST,
             "fileList parser",
             Regex(
-                """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+\w+\s*=.*?fileList.*?if\s*\(\s*!\w+\.Success\s*\)\s*(?:\{[\s\S]*?return\s+null\s*;[\s\S]*?\}|return\s+null\s*;)"""
+                """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+(?<matchVar>\w+)\s*=[\s\S]*?\bfileList\b[\s\S]*?if\s*\(\s*!\k<matchVar>\s*\.\s*Success\s*\)\s*(?:\{[\s\S]*?\breturn\s+null\s*;[\s\S]*?\}|return\s+null\s*;)"""
             )
         )
 
