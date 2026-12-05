@@ -87,22 +87,29 @@ internal object LampacPotokCompatibilityPatches {
     }
 
     internal fun patchControllerSource(source: String): String {
-        val oldCount = source.windowed(ORIGINAL_NAKED_GUN_FILES.length, step = 1)
-            .count { it == ORIGINAL_NAKED_GUN_FILES }
-        val newCount = source.windowed(PATCHED_NAKED_GUN_FILES.length, step = 1)
-            .count { it == PATCHED_NAKED_GUN_FILES }
+        val uiLine = Regex("""(?m)^([ \t]*)"ui\.js"[ \t]*$""")
+        val clientLine = Regex("""(?m)^[ \t]*"lampa-client\.js"[ \t]*$""")
+        val uiMatches = uiLine.findAll(source).toList()
+        val clientMatches = clientLine.findAll(source).toList()
 
-        require(!(oldCount > 0 && newCount > 0)) {
-            "Controller.cs Potok содержит одновременно старый и исправленный список ресурсов."
+        require(uiMatches.size <= 1 && clientMatches.size <= 1) {
+            "В Controller.cs Potok изменилось количество записей ресурсов."
         }
-        require(oldCount <= 1 && newCount <= 1) {
-            "В Controller.cs Potok изменилось количество списков ресурсов."
+        if (clientMatches.size == 1) {
+            require(uiMatches.size == 1) {
+                "В Controller.cs Potok отсутствует обязательный ресурс ui.js."
+            }
+            return source
         }
-        if (newCount == 1) return source
-        require(oldCount == 1) {
-            "Не найден ожидаемый список ресурсов The Naked Gun в Controller.cs Potok."
+
+        require(uiMatches.size == 1) {
+            "Не найден ожидаемый ресурс ui.js в списке The Naked Gun модуля Potok."
         }
-        return source.replace(ORIGINAL_NAKED_GUN_FILES, PATCHED_NAKED_GUN_FILES)
+        val ui = uiMatches.single()
+        val indent = ui.groupValues[1]
+        return uiLine.replaceFirst(source) {
+            indent + "\"ui.js\",\n" + indent + "\"lampa-client.js\""
+        }
     }
 
     private fun writeAtomically(target: File, content: String) {
@@ -110,7 +117,8 @@ internal object LampacPotokCompatibilityPatches {
     }
 
     private fun writeBytesAtomically(target: File, bytes: ByteArray) {
-        val temporary = Files.createTempFile(target.parentFile.toPath(), ".potok-", ".tmp")
+        val parent = requireNotNull(target.parentFile) { "У целевого файла Potok отсутствует родительский каталог" }
+        val temporary = Files.createTempFile(parent.toPath(), ".potok-", ".tmp")
         try {
             Files.write(temporary, bytes)
             try {
