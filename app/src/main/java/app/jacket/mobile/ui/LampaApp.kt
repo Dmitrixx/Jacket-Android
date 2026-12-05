@@ -140,19 +140,20 @@ fun LampaApp(onExit: () -> Unit) {
     // timer started at screen composition and could expire while Lampac was still
     // preparing Debian/PRoot, before the main Lampa page had even started.
     LaunchedEffect(webReloadRequest, webBootStatus) {
-        delay(45_000)
+        delay(120_000)
         if (!latestWebBootStatus.value.contains("готова", ignoreCase = true) &&
             !latestWebBootStatus.value.contains("задерживается", ignoreCase = true) &&
             !latestWebBootStatus.value.contains("завершается", ignoreCase = true)) {
-            // Startup diagnostics stay in the journal. A modal overlay must
-            // never appear automatically on the TV and obscure the catalogue.
+            // Some TV devices take longer to finish the first Lampa initialization.
+            // Keep the diagnostic timeout generous so normal startup is not marked
+            // as delayed while the JavaScript bootstrap is still progressing.
             webBootStatus = if (latestWebBootInterfaceRendered.value) {
                 "Lampa: интерфейс работает; завершается инициализация сервисов"
             } else {
                 "Lampa: запуск задерживается; подробности находятся в журнале"
             }
             LampacRuntimeState.appendLog(
-                "Диагностика запуска: через 45 секунд финальное событие готовности не получено. " +
+                "Диагностика запуска: через 120 секунд финальное событие готовности не получено. " +
                     "Интерфейс отрисован: ${latestWebBootInterfaceRendered.value}. " +
                     "Последний статус: ${latestWebBootStatus.value}. Автоматическое окно отключено."
             )
