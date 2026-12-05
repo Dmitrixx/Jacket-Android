@@ -178,7 +178,7 @@ internal object LampacTorrServerCompatibilityPatches {
         if (release.isBlank()) return null
 
         val supportsGStreamer = release.equals("latest", ignoreCase = true) ||
-            Regex("""(?i)^(?:MatriX\\.)?(\\d+)(?:\\.(\\d+))?$""")
+            Regex("""(?i)^(?:MatriX\.)?(\d+)(?:\.(\d+))?$""")
                 .matchEntire(release)
                 ?.let { match ->
                     val major = match.groupValues[1].toIntOrNull() ?: return@let false
