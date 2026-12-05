@@ -104,6 +104,26 @@ internal object LampacTorrServerCompatibilityPatches {
                 }
                 catch (Exception ex)"""
 
+    // The upstream async startup worker calls FileInfo.Length() even when
+    // downloading TorrServer failed twice and the binary is still absent.
+    // An unhandled FileNotFoundException aborts the entire Core.dll process.
+    private const val ORIGINAL_FILE_SIZE_CHECK = """                if (response != null && response.Content.Headers.ContentLength.HasValue && new FileInfo(tspath).Length != response.Content.Headers.ContentLength.Value)
+                {
+                    File.Delete(tspath);
+                    await Task.Delay(10_000);
+                    await install();
+                }"""
+    private const val PATCHED_FILE_SIZE_CHECK = """                if (!File.Exists(tspath))
+                {
+                    Log.Error("TorrServer binary is missing after download attempts: {Asset}", Path.GetFileName(downloadUrl));
+                }
+                else if (response != null && response.Content.Headers.ContentLength.HasValue && new FileInfo(tspath).Length != response.Content.Headers.ContentLength.Value)
+                {
+                    File.Delete(tspath);
+                    await Task.Delay(10_000);
+                    await install();
+                }"""
+
 
     data class Report(
         val filesFound: Int,
@@ -382,6 +402,12 @@ internal object LampacTorrServerCompatibilityPatches {
             ORIGINAL_WAIT_BLOCK,
             PATCHED_WAIT_BLOCK,
             "код завершения TorrServer"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_FILE_SIZE_CHECK,
+            PATCHED_FILE_SIZE_CHECK,
+            "проверка размера загруженного бинарника"
         )
         return if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
     }
