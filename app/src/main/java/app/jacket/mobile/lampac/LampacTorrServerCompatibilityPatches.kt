@@ -436,7 +436,7 @@ internal object LampacTorrServerCompatibilityPatches {
         }
         val linuxRegion = source.substring(linuxRegionStart)
         val pattern = Regex(
-            """(?ms)^(?<indent>[ \t]*)(?:bool|var)\s+success\s*=\s*await\s+Http\.DownloadFile\s*\(\s*downloadUrl\s*,\s*tspath\s*,\s*timeoutSeconds\s*:\s*200\s*\)\s*;\s*if\s*\(\s*success\s*\)\s*(?:\{[\s\S]*?^\k<indent>\}|[^;]*;)\s*else\s*(?:\{[\s\S]*?^\k<indent>\}|[^;]*;)"""
+            """(?ms)^(?<indent>[ \t]*)(?:bool|var)\s+(?<successVar>\w+)\s*=\s*await\s+Http\.DownloadFile\s*\(\s*downloadUrl\s*,\s*tspath\s*,[^;]*?\)\s*;\s*if\s*\(\s*\k<successVar>\s*\)\s*(?:\{[\s\S]*?^\k<indent>\}|[^;]*;)\s*else\s*(?:\{[\s\S]*?^\k<indent>\}|[^;]*;)"""
         )
         val matches = pattern.findAll(linuxRegion).toList()
         require(matches.size == 1) {
