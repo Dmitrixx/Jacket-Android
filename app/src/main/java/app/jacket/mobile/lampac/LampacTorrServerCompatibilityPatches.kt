@@ -48,6 +48,19 @@ internal object LampacTorrServerCompatibilityPatches {
 
                     if (conf.releases == "latest")"""
 
+    private const val ORIGINAL_SETTINGS_COPY = """        if (!File.Exists(tspath))
+        {
+            Directory.CreateDirectory(homedir);
+            File.Copy($"{modpath}/settings.json", Path.Combine(homedir, "settings.json"), true);
+        }"""
+    private const val PATCHED_SETTINGS_COPY = """        if (!File.Exists(tspath))
+        {
+            Directory.CreateDirectory(homedir);
+            string settingsPath = Path.Combine(homedir, "settings.json");
+            if (!File.Exists(settingsPath))
+                File.Copy($"{modpath}/settings.json", settingsPath, false);
+        }"""
+
     private const val ORIGINAL_WINDOWS_DOWNLOAD = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
                             if (!success)
                                 File.Delete(tspath);"""
@@ -277,6 +290,12 @@ internal object LampacTorrServerCompatibilityPatches {
             ORIGINAL_ARCH_DETECTION,
             PATCHED_ARCH_DETECTION,
             "выбор архитектуры"
+        )
+        patched = replaceRequired(
+            patched,
+            ORIGINAL_SETTINGS_COPY,
+            PATCHED_SETTINGS_COPY,
+            "сохранение пользовательских настроек TorrServer"
         )
         patched = replaceRequired(
             patched,
