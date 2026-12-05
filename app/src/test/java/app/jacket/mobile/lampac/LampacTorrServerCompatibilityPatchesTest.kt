@@ -26,12 +26,20 @@ class LampacTorrServerCompatibilityPatchesTest {
                             else
                                 Bash.Comand($"rm -f {tspath}");"""
 
+    private val originalStderrHandler =
+        """                    tsprocess.ErrorDataReceived += (sender, args) => { };"""
+    private val originalWaitBlock = """                    await tsprocess.WaitForExitAsync();
+                }
+                catch (Exception ex)"""
+
     private fun fullSource(): String = listOf(
         "string uname = await Bash.ComandAsync(\"uname -m\");",
         originalArchDetection,
         originalInstallStart,
         originalWindowsDownload,
-        originalLinuxDownload
+        originalLinuxDownload,
+        originalStderrHandler,
+        originalWaitBlock
     ).joinToString("\n")
 
 
@@ -57,6 +65,16 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains("File.WriteAllText(assetMarkerPath, desiredAssetMarker);"))
         assertFalse(patched.contains(originalInstallStart))
         assertFalse(patched.contains(originalLinuxDownload))
+    }
+
+    @Test
+    fun forwardsTorrServerStderrAndExitCodeToLampacJournal() {
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
+
+        assertFalse(patched.contains(originalStderrHandler))
+        assertFalse(patched.contains(originalWaitBlock))
+        assertTrue(patched.contains("Log.Error(\"TorrServer stderr: {Message}\", args.Data);"))
+        assertTrue(patched.contains("Log.Warning(\"TorrServer process exited with code {ExitCode}\", tsprocess.ExitCode);"))
     }
 
     @Test
