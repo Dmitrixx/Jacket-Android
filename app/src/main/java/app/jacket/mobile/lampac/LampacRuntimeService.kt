@@ -344,6 +344,35 @@ class LampacRuntimeService : Service() {
                 )
             }
 
+            // The upstream Potok package uses ES modules and PotokSDK, neither of
+            // which is supported by Lampa's classic plugin loader in this build.
+            // Install a classic Lampa adapter through the existing Naked Gun
+            // static-resource route; the Potok backend/controller stays upstream.
+            val potokPatch = runCatching {
+                withContext(Dispatchers.IO) {
+                    LampacPotokCompatibilityPatches.apply(
+                        File(host.debianRootfsDir, "opt/lampac"),
+                        applicationContext.assets
+                    )
+                }
+            }
+            potokPatch.onSuccess { report ->
+                when {
+                    report.ready && (report.controllerUpdated || report.clientAssetUpdated) ->
+                        LampacRuntimeState.appendLog(
+                            "Potok: установлен совместимый плагин Lampa и включён серверный модуль."
+                        )
+                    report.ready ->
+                        LampacRuntimeState.appendLog("Potok: совместимый плагин Lampa уже установлен.")
+                    !report.moduleFound ->
+                        LampacRuntimeState.appendLog("Potok: модуль не найден в установленном Lampac.")
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "Potok: не удалось установить совместимый клиент (" + error.javaClass.simpleName + ")."
+                )
+            }
+
             // Keep all balancers in the selector. Lampac checks every provider,
             // but the stock plugin discards show=false entries before startSource,
             // preventing the user from manually retrying grey/negative providers.
