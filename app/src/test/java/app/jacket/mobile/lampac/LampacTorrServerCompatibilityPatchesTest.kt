@@ -99,7 +99,9 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains(".lampa-torrserver-asset"))
         assertTrue(patched.contains("desiredAssetMarker = conf.releases + \"|\" + downloadUrl"))
         assertTrue(patched.contains("!string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal)"))
-        assertTrue(patched.contains("Path.GetFileName(downloadUrl).Replace(\"TorrServer-gst-linux-\", \"TorrServer-linux-\", StringComparison.Ordinal)"))
+        assertTrue(patched.contains("standardAssetUrl = downloadUrl.Replace(\"TorrServer-gst-linux-\", \"TorrServer-linux-\", StringComparison.Ordinal)"))
+        assertTrue(patched.contains("downloadUrl = standardAssetUrl;"))
+        assertTrue(patched.contains("desiredAssetMarker = conf.releases + \"|\" + downloadUrl;"))
         assertFalse(patched.contains("TorrServer-linux-\" + arch"))
         assertTrue(patched.contains("File.WriteAllText(assetMarkerPath, desiredAssetMarker);"))
         assertTrue(patched.contains("TorrServer binary downloaded: {Asset}"))
@@ -109,6 +111,20 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains("downloadUrl = standardDownloadUrl;"))
         assertFalse(patched.contains(originalInstallStart))
         assertFalse(patched.contains(originalLinuxDownload))
+    }
+
+    @Test
+    fun wrapsExpandedLinuxDownloadSuccessAndFailureStatementsInBraces() {
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
+
+        val branch = Regex(
+            """(?s)if \\(downloaded\\)\\s*\\{\\s*Bash\\.Comand\\([^;]*chmod[^;]*;\\s*File\\.WriteAllText\\(assetMarkerPath, desiredAssetMarker\\);\\s*Log\\.Information\\([^;]*;\\s*}\\s*else\\s*\\{\\s*Log\\.Error\\([^;]*;\\s*Bash\\.Comand\\([^;]*rm[^;]*;\\s*}"""
+        )
+        assertTrue("Expanded Linux branches must be enclosed in braces", branch.containsMatchIn(patched))
+        assertEquals(
+            patched,
+            LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(patched)
+        )
     }
 
     @Test
