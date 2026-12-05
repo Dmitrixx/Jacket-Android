@@ -332,6 +332,9 @@ class LampacRuntimeService : Service() {
                         "TorrServer: исходник отличается от ожидаемой версии; автоматический патч не применён."
                     )
                 }
+                report.patchErrors.take(3).forEach { error ->
+                    LampacRuntimeState.appendLog("TorrServer: $error")
+                }
                 if (report.incompatibleBinaryRemoved) {
                     LampacRuntimeState.appendLog(
                         "TorrServer: удалён бинарник другой архитектуры; Lampac загрузит совместимую сборку заново."
