@@ -40,8 +40,12 @@ internal object LampacTorrServerCompatibilityPatches {
                     string assetMarkerPath = Path.Combine(homedir, ".lampa-torrserver-asset");
                     string desiredAssetMarker = conf.releases + "|" + downloadUrl;
                     string installedAssetMarker = File.Exists(assetMarkerPath) ? File.ReadAllText(assetMarkerPath) : null;
+                    bool installedStandardFallback = !string.IsNullOrEmpty(installedAssetMarker) &&
+                        installedAssetMarker.StartsWith(conf.releases + "|", StringComparison.OrdinalIgnoreCase) &&
+                        installedAssetMarker.EndsWith("TorrServer-linux-" + arch, StringComparison.Ordinal);
                     if (File.Exists(tspath) &&
-                        !string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal))
+                        !string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal) &&
+                        !installedStandardFallback)
                     {
                         File.Delete(tspath);
                     }
@@ -153,6 +157,16 @@ internal object LampacTorrServerCompatibilityPatches {
 
         val binary = File(dataDirectory, "TorrServer-linux")
         if (!binary.isFile) return false
+
+        val installedAssetMarker = runCatching {
+            File(dataDirectory, TORRSERVER_ASSET_MARKER).readText(Charsets.UTF_8).trim()
+        }.getOrNull()
+        val installedMarkerRelease = installedAssetMarker?.substringBefore('|')
+        val installedAssetName = installedAssetMarker?.substringAfter('|')?.substringAfterLast('/')
+        val isCurrentReleaseStandardFallback =
+            installedMarkerRelease.equals(fingerprint.substringBefore('|'), ignoreCase = true) &&
+                installedAssetName == "TorrServer-linux-arm64"
+        if (isCurrentReleaseStandardFallback) return false
 
         // Keep the user's TorrServer settings outside data/ts. The upstream
         // ModInit currently copies its template with overwrite=true whenever
@@ -290,6 +304,7 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private const val GST_VALIDATION_MARKER = ".lampa-torrserver-gst-validated"
+    private const val TORRSERVER_ASSET_MARKER = ".lampa-torrserver-asset"
     private const val GST_SETTINGS_BACKUP = "data/.lampa-torrserver-settings-backup.json"
 
     fun apply(serverDirectory: File, architecture: LampacRuntimeArchitecture): Report {
@@ -477,7 +492,7 @@ internal object LampacTorrServerCompatibilityPatches {
         // Repositories may rename the download result variable, change timeout
         // values, or wrap commands in braces. Match shell operations by intent.
         val chmodPattern = Regex(
-            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*chmod[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
+            """(?m)^(?<indent>[ \\t]*)[^\\r\\n]*Bash\\.Comand[^\\r\\n]*chmod[^\\r\\n]*tspath[^\\r\\n]*;[ \\t]*$"""
         )
         val chmodMatches = chmodPattern.findAll(linuxRegion).toList()
         require(chmodMatches.size == 1) {
@@ -489,11 +504,11 @@ internal object LampacTorrServerCompatibilityPatches {
             chmod.value.trimEnd(),
             indent + "File.WriteAllText(assetMarkerPath, desiredAssetMarker);",
             indent + "Log.Information(\"TorrServer binary downloaded: {Asset}\", Path.GetFileName(downloadUrl));"
-        ).joinToString("\n")
+        ).joinToString("\\n")
         var updatedRegion = linuxRegion.replaceRange(chmod.range, successReplacement)
 
         val removePattern = Regex(
-            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*rm[ \t]+-f[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
+            """(?m)^(?<indent>[ \\t]*)[^\\r\\n]*Bash\\.Comand[^\\r\\n]*rm[ \\t]+-f[^\\r\\n]*tspath[^\\r\\n]*;[ \\t]*$"""
         )
         val removeMatches = removePattern.findAll(updatedRegion).toList()
         require(removeMatches.size == 1) {
@@ -504,8 +519,46 @@ internal object LampacTorrServerCompatibilityPatches {
         val failureReplacement = listOf(
             removeIndent + "Log.Error(\"TorrServer binary download failed: {Asset}\", Path.GetFileName(downloadUrl));",
             remove.value.trimEnd()
-        ).joinToString("\n")
+        ).joinToString("\\n")
         updatedRegion = updatedRegion.replaceRange(remove.range, failureReplacement)
+
+        // If the preferred GStreamer release asset cannot be downloaded, try
+        // the matching standard Linux binary. It retains torrent playback while
+        // disabling only GStreamer-specific HLS/remux features.
+        val downloadPattern = Regex(
+            """(?m)^(?<indent>[ \\t]*)(?:bool|var)\\s+(?<result>\\w+)\\s*=\\s*await\\s+Http\\.DownloadFile\\(downloadUrl,\\s*tspath,[^\\r\\n]*\\);[ \\t]*$"""
+        )
+        val downloadMatches = downloadPattern.findAll(updatedRegion).toList()
+        require(downloadMatches.size == 1) {
+            "Не найден единственный вызов загрузки Linux TorrServer (найдено: " + downloadMatches.size + ")"
+        }
+        val download = downloadMatches.single()
+        val downloadIndent = download.groups["indent"]?.value.orEmpty()
+        val resultVariable = download.groups["result"]?.value
+            ?: throw IOException("Не удалось определить переменную результата загрузки TorrServer")
+        val fallbackLines = listOf(
+            downloadIndent + "if (!$resultVariable && Path.GetFileName(downloadUrl).StartsWith(\"TorrServer-gst-linux-\", StringComparison.Ordinal))",
+            downloadIndent + "{",
+            downloadIndent + "    string standardDownloadUrl = downloadUrl.Replace(\"TorrServer-gst-linux-\", \"TorrServer-linux-\", StringComparison.Ordinal);",
+            downloadIndent + "    Log.Warning(\"TorrServer GStreamer download failed; trying standard asset: {Asset}\", Path.GetFileName(standardDownloadUrl));",
+            downloadIndent + "    Bash.Comand(\$\"rm -f {tspath}\");",
+            downloadIndent + "    $resultVariable = await Http.DownloadFile(standardDownloadUrl, tspath, timeoutSeconds: 200);",
+            downloadIndent + "    if ($resultVariable)",
+            downloadIndent + "    {",
+            downloadIndent + "        downloadUrl = standardDownloadUrl;",
+            downloadIndent + "        desiredAssetMarker = conf.releases + \"|\" + downloadUrl;",
+            downloadIndent + "    }",
+            downloadIndent + "    else",
+            downloadIndent + "    {",
+            downloadIndent + "        Log.Error(\"TorrServer standard fallback download failed: {Asset}\", Path.GetFileName(standardDownloadUrl));",
+            downloadIndent + "    }",
+            downloadIndent + "}"
+        ).joinToString("\\n")
+        updatedRegion = updatedRegion.replaceRange(
+            download.range.last + 1,
+            download.range.last + 1,
+            "\\n" + fallbackLines
+        )
 
         return source.substring(0, linuxRegionStart) + updatedRegion
     }
