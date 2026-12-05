@@ -128,6 +128,28 @@ class LampacTorrServerCompatibilityPatchesTest {
     }
 
     @Test
+    fun repairsPreviouslyPatchedLinuxBranchesThatWereLeftWithoutBraces() {
+        val legacyPatched = """
+            string uname = await Bash.ComandAsync("uname -m");
+            if (downloaded)
+                Bash.Comand($"chmod +x {tspath}");
+                File.WriteAllText(assetMarkerPath, desiredAssetMarker);
+                Log.Information("TorrServer binary downloaded: {Asset}", Path.GetFileName(downloadUrl));
+            else
+                Log.Error("TorrServer binary download failed: {Asset}", Path.GetFileName(downloadUrl));
+                Bash.Comand($"rm -f {tspath}");
+        """.trimIndent()
+
+        val repaired = LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(legacyPatched)
+
+        assertTrue(
+            Regex("""(?s)if \\(downloaded\\)\\s*\\{\\s*Bash\\.Comand\\([^;]*chmod[^;]*;\\s*File\\.WriteAllText\\(assetMarkerPath, desiredAssetMarker\\);\\s*Log\\.Information\\([^;]*;\\s*}\\s*else\\s*\\{\\s*Log\\.Error\\([^;]*;\\s*Bash\\.Comand\\([^;]*rm[^;]*;\\s*}""")
+                .containsMatchIn(repaired)
+        )
+        assertEquals(repaired, LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(repaired))
+    }
+
+    @Test
     fun patchesFormattedLinuxDownloadBlockWithBracesAndDiagnostics() {
         val formattedLinuxDownload = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
                             if (success)
