@@ -327,10 +327,11 @@ object LampacEmbeddedConfig {
             changed = true
         }
         val configuredRedApi = pidTor.optString("redapi").trim().trimEnd('/')
-        if (configuredRedApi.isBlank() ||
+        val usesBundledJacRed = configuredRedApi.isBlank() ||
             configuredRedApi.equals("http://jac.red", ignoreCase = true) ||
-            configuredRedApi.equals("https://jac.red", ignoreCase = true)
-        ) {
+            configuredRedApi.equals("https://jac.red", ignoreCase = true) ||
+            configuredRedApi.equals(BASE_URL, ignoreCase = true)
+        if (usesBundledJacRed) {
             if (configuredRedApi != BASE_URL) {
                 pidTor.put("redapi", BASE_URL)
                 changed = true
