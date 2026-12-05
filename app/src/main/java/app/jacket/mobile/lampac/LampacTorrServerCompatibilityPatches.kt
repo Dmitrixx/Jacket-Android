@@ -595,42 +595,40 @@ internal object LampacTorrServerCompatibilityPatches {
 
         fun isTorrServerCommand(line: String, command: String): Boolean {
             val value = line.trim()
-            return value.contains("Bash.Comand", ignoreCase = false) &&
+            return value.contains("Bash.Comand") &&
                 value.contains(command, ignoreCase = true) &&
-                value.contains("tspath", ignoreCase = false)
+                value.contains("tspath")
         }
 
         val chmodIndex = linuxLines.indexOfFirst { isTorrServerCommand(it, "chmod") }
         if (chmodIndex < 0) return source
-        val removeIndex = (chmodIndex + 1 until linuxLines.size)
-            .firstOrNull { isTorrServerCommand(linuxLines[it], "rm -f") }
-            ?: return source
-
         val ifLinePattern = Regex("""^([ \t]*)if[ \t]*\([ \t]*\w+[ \t]*\)[ \t]*$""")
-        val ifIndex = (0 until chmodIndex).lastOrNull { ifLinePattern.matches(linuxLines[it].trimEnd('\r')) }
-            ?: return source
-        val elseIndex = (chmodIndex + 1 until removeIndex)
+        val ifIndex = (0 until chmodIndex).lastOrNull {
+            ifLinePattern.matches(linuxLines[it].trimEnd('\r'))
+        } ?: return source
+        var elseIndex = (chmodIndex + 1 until linuxLines.size)
             .firstOrNull { linuxLines[it].trim() == "else" }
             ?: return source
-
         val ifIndent = ifLinePattern.find(linuxLines[ifIndex].trimEnd('\r'))
             ?.groups?.get(1)?.value.orEmpty()
+
+        // Wrap every statement in the success branch, not just chmod.
         if (ifIndex + 1 < linuxLines.size && linuxLines[ifIndex + 1].trim() != "{") {
             linuxLines.add(ifIndex + 1, ifIndent + "{")
-            val shiftedElseIndex = elseIndex + 1
-            linuxLines.add(shiftedElseIndex, ifIndent + "}")
+            elseIndex += 1
+            linuxLines.add(elseIndex, ifIndent + "}")
+            elseIndex += 1
         }
 
-        val currentElseIndex = linuxLines.indexOfFirst { it.trim() == "else" && linuxLines.indexOf(it) > chmodIndex }
-            .takeIf { it >= 0 }
-            ?: return source
-        val currentRemoveIndex = (currentElseIndex + 1 until linuxLines.size)
-            .firstOrNull { isTorrServerCommand(linuxLines[it], "rm -f") }
-            ?: return source
-        val elseIndent = linuxLines[currentElseIndex].takeWhile { it == ' ' || it == '\t' }
-        if (currentElseIndex + 1 < linuxLines.size && linuxLines[currentElseIndex + 1].trim() != "{") {
-            linuxLines.add(currentElseIndex + 1, elseIndent + "{")
-            linuxLines.add(currentRemoveIndex + 2, elseIndent + "}")
+        // The failure branch can also contain multiple statements; wrap it
+        // separately and close it immediately after the TorrServer cleanup.
+        if (elseIndex + 1 >= linuxLines.size || linuxLines[elseIndex + 1].trim() != "{") {
+            val elseIndent = linuxLines[elseIndex].takeWhile { it == ' ' || it == '\t' }
+            linuxLines.add(elseIndex + 1, elseIndent + "{")
+            val removeIndex = (elseIndex + 2 until linuxLines.size)
+                .firstOrNull { isTorrServerCommand(linuxLines[it], "rm -f") }
+                ?: return source
+            linuxLines.add(removeIndex + 1, elseIndent + "}")
         }
 
         val repaired = (lines.take(regionStartLine) + linuxLines).joinToString("\n")
