@@ -26,8 +26,8 @@ class LampacTorrServerCompatibilityPatchesTest {
                             if (!success)
                                 File.Delete(tspath);"""
 
-    private val originalLinuxDownload = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
-                            if (success)
+    private val originalLinuxDownload = """                            bool downloaded = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 240);
+                            if (downloaded)
                                 Bash.Comand($"chmod +x {tspath}");
                             else
                                 Bash.Comand($"rm -f {tspath}");"""
