@@ -38,6 +38,13 @@ class LampacTorrServerCompatibilityPatchesTest {
                 }
                 catch (Exception ex)"""
 
+    private val originalFileSizeCheck = """                if (response != null && response.Content.Headers.ContentLength.HasValue && new FileInfo(tspath).Length != response.Content.Headers.ContentLength.Value)
+                {
+                    File.Delete(tspath);
+                    await Task.Delay(10_000);
+                    await install();
+                }"""
+
     private fun fullSource(): String = listOf(
         "string uname = await Bash.ComandAsync(\"uname -m\");",
         originalArchDetection,
@@ -46,7 +53,8 @@ class LampacTorrServerCompatibilityPatchesTest {
         originalWindowsDownload,
         originalLinuxDownload,
         originalStderrHandler,
-        originalWaitBlock
+        originalWaitBlock,
+        originalFileSizeCheck
     ).joinToString("\n")
 
 
@@ -118,6 +126,19 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains("TorrServer binary downloaded: {Asset}"))
         assertTrue(patched.contains("TorrServer binary download failed: {Asset}"))
         assertFalse(patched.contains(formattedLinuxDownload))
+        assertEquals(
+            patched,
+            LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(patched)
+        )
+    }
+
+    @Test
+    fun guardsMissingBinaryBeforeReadingItsFileSize() {
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
+
+        assertFalse(patched.contains(originalFileSizeCheck))
+        assertTrue(patched.contains("TorrServer binary is missing after download attempts: {Asset}"))
+        assertTrue(patched.contains("else if (response != null && response.Content.Headers.ContentLength.HasValue && new FileInfo(tspath).Length"))
         assertEquals(
             patched,
             LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(patched)
