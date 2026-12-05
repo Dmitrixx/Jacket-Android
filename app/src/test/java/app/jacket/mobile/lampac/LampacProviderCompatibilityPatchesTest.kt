@@ -65,6 +65,29 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun incompatibleUpstreamAladinSourceDoesNotAbortLampacPreparation() {
+        val server = Files.createTempDirectory("lampac-aladin-unknown-source").toFile()
+        try {
+            val controller = File(server, "module/OnlineRUS/Aladin/Controller.cs")
+            assertTrue(controller.parentFile!!.mkdirs())
+            controller.writeText(
+                "namespace Aladin; class AladinController { /* newer upstream source */ }",
+                Charsets.UTF_8
+            )
+
+            val report = LampacProviderCompatibilityPatches.apply(server)
+
+            assertEquals(1, report.filesFound)
+            assertEquals(0, report.updatedFiles)
+            assertEquals(0, report.alreadyPatchedFiles)
+            assertEquals(1, report.patchErrors.size)
+            assertTrue(report.patchErrors.single().contains("Aladin"))
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
     fun patchesDynamicAladinSourceInExistingLampacInstall() {
         val server = Files.createTempDirectory("lampac-aladin-patch").toFile()
         try {
