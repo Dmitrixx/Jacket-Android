@@ -320,15 +320,18 @@ class LampacRuntimeService : Service() {
                 }
             }
             torrentPlaybackPatch.onSuccess { report ->
-                if (report.updatedFiles > 0) {
+                if (report.pidTorFilesUpdated > 0 || report.torrServerFilesUpdated > 0) {
                     LampacRuntimeState.appendLog(
-                        "Торренты: увеличены тайм-ауты поиска JacRed, добавления в TorrServer " +
-                            "и получения HLS-манифеста."
+                        "Торренты: увеличены тайм-ауты поиска JacRed, добавления в TorrServer, " +
+                            "получения статистики и HLS-манифеста."
                     )
-                } else if (report.updatedFiles == 0 &&
-                    (report.pidTorFilesAlreadyPatched > 0 || report.torrServerFilesAlreadyPatched > 0)
-                ) {
+                } else if (report.pidTorFilesAlreadyPatched > 0 || report.torrServerFilesAlreadyPatched > 0) {
                     LampacRuntimeState.appendLog("Торренты: увеличенные тайм-ауты уже установлены.")
+                }
+                if (report.settingsFileUpdated > 0) {
+                    LampacRuntimeState.appendLog(
+                        "TorrServer: read-ahead увеличен с 83% до 95%; размер кеша, preload и responsive mode сохранены."
+                    )
                 }
                 if (report.pidTorFilesFound == 0 || report.torrServerFilesFound == 0) {
                     LampacRuntimeState.appendLog(
