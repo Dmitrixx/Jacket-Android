@@ -729,7 +729,7 @@ class LampacRuntimeService : Service() {
         // non-GStreamer build and records response details in the native log.
         listOf("/ts/echo", "/ts/gst/echo").forEach { endpoint ->
             LampacRuntimeState.appendLog(
-                "TorrServer health: " + probeLoopbackEndpoint(endpoint)
+                "TorrServer health: " + probeLoopbackEndpoint(endpoint, includeBody = true)
             )
         }
 
@@ -786,7 +786,7 @@ class LampacRuntimeService : Service() {
         }
     }
 
-    private fun probeLoopbackEndpoint(path: String): String {
+    private fun probeLoopbackEndpoint(path: String, includeBody: Boolean = false): String {
         val connection = runCatching {
             (URL("http://127.0.0.1:9118$path").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 2_000
@@ -802,7 +802,7 @@ class LampacRuntimeService : Service() {
             val allow = connection.getHeaderField("Allow").orEmpty().ifBlank { "-" }
             val server = connection.getHeaderField("Server").orEmpty().ifBlank { "-" }
             val contentType = connection.contentType.orEmpty().ifBlank { "-" }
-            val preview = if (status >= 400) {
+            val preview = if (status >= 400 || includeBody) {
                 runCatching {
                     (connection.errorStream ?: connection.inputStream)
                         .bufferedReader(Charsets.UTF_8)
