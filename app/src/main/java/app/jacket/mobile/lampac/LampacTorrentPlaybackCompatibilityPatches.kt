@@ -20,10 +20,10 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
     private const val PIDTOR_ADD_PUBLIC_OLD = "timeoutSeconds: 15, headers: ts.header"
     private const val PIDTOR_ADD_PUBLIC_NEW = "timeoutSeconds: 30, headers: ts.header"
     private val PIDTOR_ADD_AUTH_OLD = Regex(
-        """timeoutSeconds:\\s*15,(\\s*headers:\\s*HeadersModel\\.Init\\()"""
+        """timeoutSeconds:\s*15,(\s*headers:\s*HeadersModel\.Init\()"""
     )
     private val PIDTOR_ADD_AUTH_NEW = Regex(
-        """timeoutSeconds:\\s*30,(\\s*headers:\\s*HeadersModel\\.Init\\()"""
+        """timeoutSeconds:\s*30,(\s*headers:\s*HeadersModel\.Init\()"""
     )
 
     private const val PIDTOR_STAT_OLD = "timeoutSeconds: 20, headers: ts.header"
