@@ -508,6 +508,23 @@ class LampacRuntimeService : Service() {
                 "Ожидаем готовности HTTP-сервера Lampac…"
             )
             waitForServerReady(session)
+            val torrServerSettingsRestored = runCatching {
+                withContext(Dispatchers.IO) {
+                    LampacTorrServerCompatibilityPatches.restoreSettingsAfterBinaryMigration(
+                        torrServerDirectory
+                    )
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "TorrServer: не удалось восстановить пользовательские настройки (" +
+                        error.javaClass.simpleName + ")."
+                )
+            }.getOrDefault(false)
+            if (torrServerSettingsRestored) {
+                LampacRuntimeState.appendLog(
+                    "TorrServer: пользовательские настройки восстановлены после первой загрузки нового бинарника."
+                )
+            }
             LampacRuntimeState.appendLog("HTTP-сервер отвечает. Проверяем регистрацию модулей и клиентский bootstrap.")
             LampacRuntimeState.update(
                 LampacRuntimePhase.STARTING,
@@ -581,7 +598,7 @@ class LampacRuntimeService : Service() {
 
             val aladinSourceChanged = postStartupPatch.updatedFiles > 0
             val torrServerSourceChanged = postStartupTorrServerPatch.updatedFiles > 0
-            if (aladinSourceChanged || torrServerSourceChanged) {
+            if (aladinSourceChanged || torrServerSourceChanged || torrServerSettingsRestored) {
                 if (aladinSourceChanged) {
                     LampacRuntimeState.appendLog(
                         "Aladin: исходник обновлён репозиторием; применяем исправление после компиляции."
