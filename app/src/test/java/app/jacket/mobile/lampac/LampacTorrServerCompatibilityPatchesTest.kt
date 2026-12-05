@@ -10,6 +10,12 @@ import java.nio.file.Files
 class LampacTorrServerCompatibilityPatchesTest {
     private val originalArchDetection =
         """string arch = uname.Contains("x86_64") ? "amd64" : (uname.Contains("i386") || uname.Contains("i686")) ? "386" : uname.Contains("aarch64") ? "arm64" : uname.Contains("armv7") ? "arm7" : uname.Contains("armv6") ? "arm5" : "amd64";"""
+    private val originalSettingsCopy = """        if (!File.Exists(tspath))
+        {
+            Directory.CreateDirectory(homedir);
+            File.Copy($"{modpath}/settings.json", Path.Combine(homedir, "settings.json"), true);
+        }"""
+
     private val originalInstallStart = """            async Task install()
             {
                 try
@@ -35,6 +41,7 @@ class LampacTorrServerCompatibilityPatchesTest {
     private fun fullSource(): String = listOf(
         "string uname = await Bash.ComandAsync(\"uname -m\");",
         originalArchDetection,
+        originalSettingsCopy,
         originalInstallStart,
         originalWindowsDownload,
         originalLinuxDownload,
@@ -53,6 +60,16 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains("Architecture.Arm64 => \"arm64\""))
         assertTrue(patched.contains("Architecture.Arm => uname.Contains(\"armv6\") ? \"arm5\" : \"arm7\""))
         assertFalse(patched.contains(originalArchDetection))
+    }
+
+    @Test
+    fun preservesUserTorrServerSettingsWhenCachedBinaryIsMissing() {
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
+
+        assertFalse(patched.contains(originalSettingsCopy))
+        assertTrue(patched.contains("string settingsPath = Path.Combine(homedir, \"settings.json\");"))
+        assertTrue(patched.contains("if (!File.Exists(settingsPath))"))
+        assertTrue(patched.contains('File.Copy($"\u007bmodpath\u007d/settings.json", settingsPath, false);'))
     }
 
     @Test
