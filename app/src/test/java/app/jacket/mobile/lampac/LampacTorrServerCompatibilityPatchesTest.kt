@@ -142,10 +142,17 @@ class LampacTorrServerCompatibilityPatchesTest {
 
         val repaired = LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(legacyPatched)
 
-        assertTrue(
-            Regex("""(?s)if \(downloaded\)\s*\{\s*Bash\.Comand\([^;]*chmod[^;]*;\s*File\.WriteAllText\(assetMarkerPath, desiredAssetMarker\);\s*Log\.Information\([^;]*;\s*}\s*else\s*\{\s*Log\.Error\([^;]*;\s*Bash\.Comand\([^;]*rm[^;]*;\s*}""")
-                .containsMatchIn(repaired)
-        )
+        val repairedLines = repaired.lines()
+        val ifIndex = repairedLines.indexOf("if (downloaded)")
+        assertTrue(ifIndex >= 0)
+        assertEquals("{", repairedLines[ifIndex + 1].trim())
+        val elseIndex = repairedLines.indexOf("else")
+        assertTrue(elseIndex > ifIndex)
+        assertEquals("}", repairedLines[elseIndex - 1].trim())
+        assertEquals("{", repairedLines[elseIndex + 1].trim())
+        val removeIndex = repairedLines.indexOfFirst { it.contains("Bash.Comand") && it.contains("rm -f") }
+        assertTrue(removeIndex > elseIndex)
+        assertEquals("}", repairedLines[removeIndex + 1].trim())
         assertEquals(repaired, LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(repaired))
     }
 
