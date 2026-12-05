@@ -571,6 +571,8 @@ private fun interceptLampaAsset(
     val uri = request.url
     if (!isLocalLampaOrigin(uri)) return null
     val path = Uri.decode(uri.path.orEmpty())
+    // WebView requests a site icon automatically; this app has no web favicon.
+    if (path == "/favicon.ico") return textResponse(204, "No Content")
     if (!path.startsWith(LAMPA_ASSET_PREFIX)) return null
 
     val relative = path.removePrefix(LAMPA_ASSET_PREFIX).ifBlank { "index.html" }
@@ -583,6 +585,24 @@ private fun interceptLampaAsset(
         val mime = lampaMimeType(relative)
         val stream = LampaWebAssetUpdater.openAsset(context, relative)
         if (stream == null) {
+            // These two files are normally created empty by Lampac's LampaWeb
+            // bootstrap. The standalone bundled client does not run that cron,
+            // so provide the same defaults rather than emitting startup 404s.
+            val defaultBody = when (relative) {
+                "plugins_black_list.json" -> "[]"
+                "personal.lampa" -> ""
+                else -> null
+            }
+            if (defaultBody != null) {
+                return WebResourceResponse(
+                    mime.first,
+                    mime.second,
+                    200,
+                    "OK",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(defaultBody.toByteArray(Charsets.UTF_8))
+                )
+            }
             if (loggedMissingLampaAssets.add(relative)) {
                 LampacRuntimeState.appendLog("Lampa asset 404: /app/$relative отсутствует и во встроенном APK, и в активном обновлении.")
             }
