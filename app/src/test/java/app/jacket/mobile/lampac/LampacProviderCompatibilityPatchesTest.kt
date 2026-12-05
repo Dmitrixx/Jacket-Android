@@ -147,6 +147,26 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesAladinViewportWhenUpstreamUsesTypedMatchVariable() {
+        val typedViewport = """        System.Text.RegularExpressions.Match playerViewport =
+            System.Text.RegularExpressions.Regex.Match(
+                html,
+                @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
+        if (!playerViewport.Success)
+        {
+            Serilog.Log.Warning("viewporti missing");
+            return null;
+        }
+        string viewporti = playerViewport.Groups[1].Value;"""
+        val typedSource = source(oldCall).replace(oldViewport, typedViewport)
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(typedSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertFalse(patched.contains("playerViewport"))
+    }
+
+    @Test
     fun patchIsIdempotent() {
         val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
