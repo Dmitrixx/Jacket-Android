@@ -440,8 +440,11 @@ internal object LampacTorrServerCompatibilityPatches {
         val hasSuccessMarker = linuxRegion.contains(successMarker)
         val hasSuccessLog = linuxRegion.contains(successLog)
         val hasFailureLog = linuxRegion.contains(failureLog)
+        // The patched Windows branch also writes the asset marker. Do not
+        // mistake that marker for a partially patched Linux branch: the two
+        // Linux-specific log statements are the reliable idempotence sentinels.
         if (hasSuccessMarker && hasSuccessLog && hasFailureLog) return source
-        require(!hasSuccessMarker && !hasSuccessLog && !hasFailureLog) {
+        require(!hasSuccessLog && !hasFailureLog) {
             "В исходнике TorrServer обнаружен частично исправленный блок загрузки Linux"
         }
 
