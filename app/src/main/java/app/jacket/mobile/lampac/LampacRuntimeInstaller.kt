@@ -412,6 +412,9 @@ private object LampacZipInstaller {
                 require(isLampacPlaywrightPackageReady(stage)) {
                     "После распаковки отсутствует JavaScript-драйвер Playwright"
                 }
+                require(ensureLampacPlaywrightReferencesPackage(stage)) {
+                    "Не удалось подготовить JavaScript-драйвер Playwright рядом с runtimes/references"
+                }
                 if (previousInitConfig == null) {
                     LampacEmbeddedConfig.writeInitConfig(stage)
                 } else {
@@ -873,6 +876,34 @@ internal fun isLampacPlaywrightPackageReady(lampacDirectory: File): Boolean {
     // Playwright driver entrypoint launched by Microsoft.Playwright.
     return File(packageDirectory, "index.js").isFile &&
         File(packageDirectory, "cli.js").isFile
+}
+
+/**
+ * Microsoft.Playwright resolves its driver beside the assembly loaded from
+ * runtimes/references, rather than from the application root. The official
+ * archive also places a copy at .playwright; mirror it into the assembly-local
+ * directory so Node can resolve the same CLI path on every ABI.
+ */
+internal fun ensureLampacPlaywrightReferencesPackage(lampacDirectory: File): Boolean {
+    val rootPackage = File(lampacDirectory, ".playwright/package")
+    val referenceRoot = File(lampacDirectory, "runtimes/references/.playwright")
+    val referencePackage = File(referenceRoot, "package")
+
+    fun packageReady(directory: File): Boolean =
+        File(directory, "index.js").isFile && File(directory, "cli.js").isFile
+
+    if (packageReady(referencePackage)) return true
+    if (!packageReady(rootPackage)) return false
+
+    return runCatching {
+        referenceRoot.parentFile?.let { parent ->
+            if (!parent.isDirectory && !parent.mkdirs()) {
+                throw IOException("Не удалось создать каталог runtimes/references Playwright")
+            }
+        }
+        File(lampacDirectory, ".playwright").copyRecursively(referenceRoot, overwrite = true)
+        packageReady(referencePackage)
+    }.getOrDefault(false)
 }
 
 
