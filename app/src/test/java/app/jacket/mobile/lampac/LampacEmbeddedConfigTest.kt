@@ -217,14 +217,32 @@ class LampacEmbeddedConfigTest {
         assertEquals(LampacEmbeddedConfig.BASE_URL, migrated.getString("redapi"))
         assertEquals(7, migrated.getInt("min_sid"))
 
-        val custom = JSONObject().put(
-            "PidTor",
-            JSONObject().put("redapi", "https://my-jacred.example")
+        val protected = JSONObject().put(
+            "JacRed",
+            JSONObject().put("apikey", "local-jacred-key")
         )
+        LampacEmbeddedConfig.ensureProviderDefaults(protected)
+        assertEquals(
+            "local-jacred-key",
+            protected.getJSONObject("PidTor").getString("apikey")
+        )
+
+        val custom = JSONObject()
+            .put("JacRed", JSONObject().put("apikey", "local-jacred-key"))
+            .put(
+                "PidTor",
+                JSONObject()
+                    .put("redapi", "https://my-jacred.example")
+                    .put("apikey", "custom-pidtor-key")
+            )
         LampacEmbeddedConfig.ensureProviderDefaults(custom)
         assertEquals(
             "https://my-jacred.example",
             custom.getJSONObject("PidTor").getString("redapi")
+        )
+        assertEquals(
+            "custom-pidtor-key",
+            custom.getJSONObject("PidTor").getString("apikey")
         )
     }
 
