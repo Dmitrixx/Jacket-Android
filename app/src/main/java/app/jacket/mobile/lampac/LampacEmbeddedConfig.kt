@@ -49,7 +49,7 @@ object LampacEmbeddedConfig {
         .put(
             "TorrServer",
             JSONObject()
-                .put("releases", "MatriX.135")
+                .put("releases", "MatriX.152")
                 .put("rdb", false)
                 .put("defaultPasswd", "ts")
                 .put("tsport", 9085)
