@@ -370,12 +370,7 @@ internal object LampacTorrServerCompatibilityPatches {
             PATCHED_WINDOWS_DOWNLOAD,
             "маркер загрузки Windows"
         )
-        patched = replaceRequired(
-            patched,
-            ORIGINAL_LINUX_DOWNLOAD,
-            PATCHED_LINUX_DOWNLOAD,
-            "маркер загрузки Linux"
-        )
+        patched = replaceLinuxDownloadBlock(patched)
         patched = replaceRequired(
             patched,
             ORIGINAL_STDERR_HANDLER,
@@ -430,6 +425,31 @@ internal object LampacTorrServerCompatibilityPatches {
             if (line.isEmpty()) line else indent + line.trimStart()
         }
         return source.replaceRange(match.range, replacement)
+    }
+
+    private fun replaceLinuxDownloadBlock(source: String): String {
+        if (source.contains(PATCHED_LINUX_DOWNLOAD)) return source
+
+        val linuxRegionStart = source.indexOf("string uname")
+        require(linuxRegionStart >= 0) {
+            "Не найден участок выбора Linux-бинарника TorrServer"
+        }
+        val linuxRegion = source.substring(linuxRegionStart)
+        val pattern = Regex(
+            """(?ms)^(?<indent>[ \t]*)(?:bool|var)\s+success\s*=\s*await\s+Http\.DownloadFile\s*\(\s*downloadUrl\s*,\s*tspath\s*,\s*timeoutSeconds\s*:\s*200\s*\)\s*;\s*if\s*\(\s*success\s*\)\s*(?:\{[\s\S]*?\}|[^;]*;)\s*else\s*(?:\{[\s\S]*?\}|[^;]*;)"""
+        )
+        val matches = pattern.findAll(linuxRegion).toList()
+        require(matches.size == 1) {
+            "Не найден единственный блок загрузки Linux TorrServer."
+        }
+        val match = matches.single()
+        val indent = match.groups["indent"]?.value.orEmpty()
+        val replacement = PATCHED_LINUX_DOWNLOAD.lineSequence().joinToString("\n") { line ->
+            if (line.isEmpty()) line else indent + line.trimStart()
+        }
+        val absoluteStart = linuxRegionStart + match.range.first
+        val absoluteEnd = linuxRegionStart + match.range.last + 1
+        return source.replaceRange(absoluteStart, absoluteEnd, replacement)
     }
 
     private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
