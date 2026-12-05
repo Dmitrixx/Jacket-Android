@@ -554,8 +554,8 @@ class LampacRuntimeService : Service() {
                     )
                 }
                 404 -> LampacRuntimeState.appendLog(
-                    "TorrServer: /ts/gst/echo вернул HTTP 404. Запущен бинарник без GStreamer; " +
-                        "неподтверждённый бинарник будет заменён при следующем запуске."
+                    "TorrServer: /ts/gst/echo вернул HTTP 404. Используется стандартная сборка без GStreamer; " +
+                        "проверьте отдельный статус /ts/echo для подтверждения обычного торрент API."
                 )
                 null -> LampacRuntimeState.appendLog(
                     "TorrServer: не удалось проверить /ts/gst/echo; подтверждение GST отложено."
