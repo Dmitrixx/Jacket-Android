@@ -202,11 +202,11 @@ internal object LampacProviderCompatibilityPatches {
         // repositories. Preserve their original line-ending style, but normalize
         // before matching so CRLF source does not look like an upstream code change.
         val lineEnding = when {
-            "\\r\\n" in source -> "\\r\\n"
-            '\\r' in source -> "\\r"
-            else -> "\\n"
+            "\r\n" in source -> "\r\n"
+            '\r' in source -> "\r"
+            else -> "\n"
         }
-        var patched = source.replace("\\r\\n", "\\n").replace('\\r', '\\n')
+        var patched = source.replace("\r\n", "\n").replace('\r', '\n')
         val errors = mutableListOf<String>()
 
         fun attempt(label: String, action: (String) -> String) {
@@ -254,7 +254,7 @@ internal object LampacProviderCompatibilityPatches {
             replaceOptionalBlock(it, ORIGINAL_NO_HLS, PATCHED_NO_HLS)
         }
 
-        val restored = if (lineEnding == "\\n") patched else patched.replace("\\n", lineEnding)
+        val restored = if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
         return SourcePatchResult(restored, errors)
     }
 
