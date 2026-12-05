@@ -571,7 +571,11 @@ internal object LampacTorrServerCompatibilityPatches {
         // marker/log statements into both branches, so braces are mandatory
         // or the generated ModInit.cs fails with CS8641 at the 'else'.
         val patchedChmod = chmodPattern.findAll(updatedRegion).single()
-        val patchedRemove = removePattern.findAll(updatedRegion).single()
+        // The fallback cleanup adds another rm command before the chmod branch.
+        // Select only the original failure-branch cleanup after chmod.
+        val patchedRemove = removePattern.findAll(updatedRegion)
+            .firstOrNull { it.range.first > patchedChmod.range.last }
+            ?: throw IOException("Не найден cleanup-блок Linux TorrServer после chmod")
         val conditionPattern = Regex("""(?m)^(?<indent>[ \t]*)if\s*\(\s*\w+\s*\)\s*$""")
         val condition = conditionPattern.findAll(updatedRegion.substring(0, patchedChmod.range.first)).lastOrNull()
             ?: throw IOException("Не найден if-блок загрузки TorrServer перед chmod")
