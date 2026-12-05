@@ -187,11 +187,11 @@ internal object LampacProviderCompatibilityPatches {
         // repositories. Preserve their original line-ending style, but normalize
         // before matching so CRLF source does not look like an upstream code change.
         val lineEnding = when {
-            "\\r\\n" in source -> "\\r\\n"
-            '\\r' in source -> "\\r"
-            else -> "\\n"
+            "\r\n" in source -> "\r\n"
+            '\r' in source -> "\r"
+            else -> "\n"
         }
-        var patched = source.replace("\\r\\n", "\\n").replace('\\r', '\\n')
+        var patched = source.replace("\r\n", "\n").replace('\r', '\n')
         patched = replaceBlock(patched, ORIGINAL_CALL, PATCHED_CALL, "HostStreamProxy")
         patched = replaceViewportBlock(patched)
         patched = replaceFileListBlock(patched)
@@ -203,7 +203,7 @@ internal object LampacProviderCompatibilityPatches {
         patched = replaceOptionalBlock(patched, ORIGINAL_FILE_LIST_CATCH, PATCHED_FILE_LIST_CATCH)
         patched = replaceOptionalBlock(patched, ORIGINAL_BNSI_EMPTY, PATCHED_BNSI_EMPTY)
         patched = replaceOptionalBlock(patched, ORIGINAL_NO_HLS, PATCHED_NO_HLS)
-        return if (lineEnding == "\\n") patched else patched.replace("\\n", lineEnding)
+        return if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
     }
 
     private fun replaceViewportBlock(source: String): String =
@@ -213,7 +213,7 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_VIEWPORT,
             "viewporti parser",
             Regex(
-                """(?m)^(?<indent>[ \\t]*)var\\s+vpMatch\\s*=[^;]*;\\s*if\\s*\\(\\s*!vpMatch\\.Success\\s*\\)\\s*(?:\\{\\s*return\\s+null\\s*;\\s*\\}|return\\s+null\\s*;)\\s*string\\s+viewporti\\s*=\\s*vpMatch\\.Groups\\[\\s*1\\s*]\\.Value\\s*;"""
+                """(?m)^(?<indent>[ \t]*)var\s+vpMatch\s*=[^;]*;\s*if\s*\(\s*!vpMatch\.Success\s*\)\s*(?:\{\s*return\s+null\s*;\s*\}|return\s+null\s*;)\s*string\s+viewporti\s*=\s*vpMatch\.Groups\[\s*1\s*]\.Value\s*;"""
             )
         )
 
@@ -224,7 +224,7 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_FILE_LIST,
             "fileList parser",
             Regex(
-                """(?m)^(?<indent>[ \\t]*)var\\s+flMatch\\s*=[^;]*;\\s*if\\s*\\(\\s*!flMatch\\.Success\\s*\\)\\s*flMatch\\s*=[^;]*;\\s*if\\s*\\(\\s*!flMatch\\.Success\\s*\\)\\s*return\\s+null\\s*;"""
+                """(?m)^(?<indent>[ \t]*)var\s+flMatch\s*=[^;]*;\s*if\s*\(\s*!flMatch\.Success\s*\)\s*flMatch\s*=[^;]*;\s*if\s*\(\s*!flMatch\.Success\s*\)\s*return\s+null\s*;"""
             )
         )
 
@@ -252,7 +252,7 @@ internal object LampacProviderCompatibilityPatches {
         }
         val match = matches.single()
         val indent = match.groups["indent"]?.value.orEmpty()
-        val replacement = patched.lineSequence().joinToString("\\n") { line ->
+        val replacement = patched.lineSequence().joinToString("\n") { line ->
             if (line.isEmpty()) line else indent + line.trimStart()
         }
         return source.replaceRange(match.range, replacement)
