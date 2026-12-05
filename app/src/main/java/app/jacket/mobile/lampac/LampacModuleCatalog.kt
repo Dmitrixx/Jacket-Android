@@ -100,7 +100,7 @@ object LampacModuleCatalog {
  */
 object LampacCoreModuleManifestPolicy {
     val DEFAULT_ENABLED_MODULES: Set<String> =
-        linkedSetOf("AdminPanel", "Tracks")
+        linkedSetOf("AdminPanel", "Tracks", "Potok")
 
     val DEFAULT_DISABLED_MODULES: Set<String> = setOf("Music", "WatchTogether")
 
