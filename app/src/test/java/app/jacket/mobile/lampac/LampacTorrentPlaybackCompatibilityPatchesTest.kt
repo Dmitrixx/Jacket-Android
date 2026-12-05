@@ -105,7 +105,7 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
             assertEquals(0, second.updatedFiles)
             assertEquals(1, second.pidTorFilesAlreadyPatched)
             assertEquals(1, second.torrServerFilesAlreadyPatched)
-            assertEquals(1, second.settingsFileAlreadyCurrent)
+            assertEquals(1, second.settingsFileUnchanged)
         } finally {
             server.deleteRecursively()
         }
