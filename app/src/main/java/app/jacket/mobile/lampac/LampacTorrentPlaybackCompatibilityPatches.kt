@@ -17,8 +17,14 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
     private const val PIDTOR_SEARCH_NEW =
         "var root = await Http.Get<RootObject>(uri, timeoutSeconds: 15, textJson: true);"
 
-    private const val PIDTOR_ADD_OLD = "timeoutSeconds: 15,"
-    private const val PIDTOR_ADD_NEW = "timeoutSeconds: 30,"
+    private const val PIDTOR_ADD_PUBLIC_OLD = "timeoutSeconds: 15, headers: ts.header"
+    private const val PIDTOR_ADD_PUBLIC_NEW = "timeoutSeconds: 30, headers: ts.header"
+    private val PIDTOR_ADD_AUTH_OLD = Regex(
+        """timeoutSeconds:\\s*15,(\\s*headers:\\s*HeadersModel\\.Init\\()"""
+    )
+    private val PIDTOR_ADD_AUTH_NEW = Regex(
+        """timeoutSeconds:\\s*30,(\\s*headers:\\s*HeadersModel\\.Init\\()"""
+    )
 
     private const val PIDTOR_STAT_OLD = "timeoutSeconds: 20, headers: ts.header"
     private const val PIDTOR_STAT_NEW = "timeoutSeconds: 45, headers: ts.header"
@@ -120,8 +126,21 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
 
     internal fun patchPidTorController(source: String): String {
         var result = source
+        result = replaceExact(
+            result,
+            PIDTOR_ADD_PUBLIC_OLD,
+            PIDTOR_ADD_PUBLIC_NEW,
+            "TorrServer public add timeout",
+            1
+        )
+        result = replaceRegexExact(
+            result,
+            PIDTOR_ADD_AUTH_OLD,
+            PIDTOR_ADD_AUTH_NEW,
+            "TorrServer authenticated add timeout",
+            1
+        )
         result = replaceExact(result, PIDTOR_SEARCH_OLD, PIDTOR_SEARCH_NEW, "JacRed search timeout", 1)
-        result = replaceExact(result, PIDTOR_ADD_OLD, PIDTOR_ADD_NEW, "TorrServer add timeout", 2)
         result = replaceExact(result, PIDTOR_STAT_OLD, PIDTOR_STAT_NEW, "TorrServer stat timeout", 1)
         result = replaceExact(result, PIDTOR_HLS_OLD, PIDTOR_HLS_NEW, "HLS manifest timeout", 2)
         return result
@@ -147,6 +166,26 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         if (bitTorr.optInt("ReaderReadAHead", -1) != 83) return source
         bitTorr.put("ReaderReadAHead", 95)
         return config.toString(2)
+    }
+
+    private fun replaceRegexExact(
+        source: String,
+        original: Regex,
+        patched: Regex,
+        label: String,
+        expectedCount: Int
+    ): String {
+        val oldMatches = original.findAll(source).toList()
+        val newMatches = patched.findAll(source).toList()
+        require(oldMatches.size <= expectedCount && newMatches.size <= expectedCount) {
+            "Изменилось количество точек патча: $label."
+        }
+        require(oldMatches.size + newMatches.size == expectedCount) {
+            "Не найдены все ожидаемые точки патча: $label (ожидалось $expectedCount)."
+        }
+        return if (oldMatches.isEmpty()) source else original.replace(source) { match ->
+            "timeoutSeconds: 30," + match.groupValues[1]
+        }
     }
 
     private fun replaceExact(
