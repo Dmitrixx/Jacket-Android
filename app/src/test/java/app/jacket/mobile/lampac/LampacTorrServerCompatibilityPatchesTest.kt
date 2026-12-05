@@ -151,6 +151,72 @@ class LampacTorrServerCompatibilityPatchesTest {
         }
     }
 
+    @Test
+    fun invalidatesAnUnverifiedStandardBinaryOnceForMatriX152Arm64() {
+        val server = Files.createTempDirectory("lampac-torrserver-gst-migration").toFile()
+        try {
+            val init = File(server, "init.conf")
+            init.writeText("""{"TorrServer":{"releases":"MatriX.152"}}""", Charsets.UTF_8)
+            val data = File(server, "data/ts")
+            assertTrue(data.mkdirs())
+            val binary = File(data, "TorrServer-linux")
+            binary.writeBytes(byteArrayOf(1, 2, 3))
+
+            assertTrue(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertFalse(binary.exists())
+
+            assertTrue(
+                LampacTorrServerCompatibilityPatches.markGStreamerBinaryValidated(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            binary.writeBytes(byteArrayOf(4, 5, 6))
+            assertFalse(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertTrue(binary.isFile)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun doesNotRequireGStreamerForArm32OrLegacyRelease() {
+        val server = Files.createTempDirectory("lampac-torrserver-legacy").toFile()
+        try {
+            val init = File(server, "init.conf")
+            init.writeText("""{"TorrServer":{"releases":"MatriX.135"}}""", Charsets.UTF_8)
+            val binary = File(server, "data/ts/TorrServer-linux")
+            assertTrue(binary.parentFile!!.mkdirs())
+            binary.writeBytes(byteArrayOf(1, 2, 3))
+
+            assertFalse(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertFalse(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM32
+                )
+            )
+            assertTrue(binary.isFile)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
     private fun writeFakeElf(file: File, elfClass: Int, machine: Int) {
         val header = ByteArray(64)
         header[0] = 0x7f
