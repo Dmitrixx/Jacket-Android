@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import org.json.JSONObject
 
 /**
  * Extends the wait windows used by PidTor and TorrServer while a torrent's
@@ -34,9 +35,13 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         val pidTorFilesAlreadyPatched: Int,
         val torrServerFilesFound: Int,
         val torrServerFilesUpdated: Int,
-        val torrServerFilesAlreadyPatched: Int
+        val torrServerFilesAlreadyPatched: Int,
+        val settingsFileFound: Int,
+        val settingsFileUpdated: Int,
+        val settingsFileAlreadyCurrent: Int
     ) {
-        val updatedFiles: Int get() = pidTorFilesUpdated + torrServerFilesUpdated
+        val updatedFiles: Int
+            get() = pidTorFilesUpdated + torrServerFilesUpdated + settingsFileUpdated
     }
 
     fun apply(serverDirectory: File): Report {
@@ -80,13 +85,30 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         val (torrServerUpdated, torrServerAlready) =
             patchFiles(torrServerFiles, ::patchTorrServerController)
 
+        val settingsFile = File(serverDirectory, "data/ts/settings.json")
+        var settingsUpdated = 0
+        var settingsAlreadyCurrent = 0
+        if (settingsFile.isFile) {
+            val original = settingsFile.readText(Charsets.UTF_8)
+            val patched = patchTorrServerSettingsJson(original)
+            if (patched != original) {
+                writeAtomically(settingsFile, patched)
+                settingsUpdated = 1
+            } else {
+                settingsAlreadyCurrent = 1
+            }
+        }
+
         return Report(
             pidTorFilesFound = pidTorFiles.size,
             pidTorFilesUpdated = pidTorUpdated,
             pidTorFilesAlreadyPatched = pidTorAlready,
             torrServerFilesFound = torrServerFiles.size,
             torrServerFilesUpdated = torrServerUpdated,
-            torrServerFilesAlreadyPatched = torrServerAlready
+            torrServerFilesAlreadyPatched = torrServerAlready,
+            settingsFileFound = if (settingsFile.isFile) 1 else 0,
+            settingsFileUpdated = settingsUpdated,
+            settingsFileAlreadyCurrent = settingsAlreadyCurrent
         )
     }
 
@@ -107,6 +129,19 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
             "TorrServer HTTP header timeout",
             1
         )
+
+    /**
+     * The old bundled settings shipped with an 83% read-ahead value. Move only
+     * that exact stock default to the current 95% default. Keep PreloadCache,
+     * ResponsiveMode, cache size and every other user setting unchanged.
+     */
+    internal fun patchTorrServerSettingsJson(source: String): String {
+        val config = runCatching { JSONObject(source) }.getOrNull() ?: return source
+        val bitTorr = config.optJSONObject("BitTorr") ?: return source
+        if (bitTorr.optInt("ReaderReadAHead", -1) != 83) return source
+        bitTorr.put("ReaderReadAHead", 95)
+        return config.toString(2)
+    }
 
     private fun replaceExact(
         source: String,
