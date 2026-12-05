@@ -569,16 +569,16 @@ internal object LampacTorrServerCompatibilityPatches {
         // or the generated ModInit.cs fails with CS8641 at the 'else'.
         val patchedChmod = chmodPattern.findAll(updatedRegion).single()
         val patchedRemove = removePattern.findAll(updatedRegion).single()
-        val conditionPattern = Regex("""(?m)^(?<indent>[ \\t]*)if\\s*\\(\\s*\\w+\\s*\\)\\s*$""")
+        val conditionPattern = Regex("""(?m)^(?<indent>[ \t]*)if\s*\(\s*\w+\s*\)\s*$""")
         val condition = conditionPattern.findAll(updatedRegion.substring(0, patchedChmod.range.first)).lastOrNull()
             ?: throw IOException("Не найден if-блок загрузки TorrServer перед chmod")
-        val elsePattern = Regex("""(?m)^(?<indent>[ \\t]*)else\\s*$""")
+        val elsePattern = Regex("""(?m)^(?<indent>[ \t]*)else\s*$""")
         val elseLine = elsePattern.findAll(updatedRegion)
             .lastOrNull { it.range.first > patchedChmod.range.last && it.range.first < patchedRemove.range.first }
             ?: throw IOException("Не найден else-блок загрузки TorrServer после chmod")
 
         fun lineAfter(index: Int, label: String): Int {
-            val newline = updatedRegion.indexOf('\\n', index)
+            val newline = updatedRegion.indexOf('\n', index)
             if (newline < 0) throw IOException("Не найден конец строки: $label")
             return newline + 1
         }
@@ -594,12 +594,12 @@ internal object LampacTorrServerCompatibilityPatches {
         val insertions = mutableListOf<Pair<Int, String>>()
 
         if (!hasOpeningBrace(conditionLineAfter)) {
-            insertions += conditionLineAfter to (conditionIndent + "{\\n")
-            insertions += elseLine.range.first to (conditionIndent + "}\\n")
+            insertions += conditionLineAfter to (conditionIndent + "{\n")
+            insertions += elseLine.range.first to (conditionIndent + "}\n")
         }
         if (!hasOpeningBrace(elseLineAfter)) {
-            insertions += elseLineAfter to (elseIndent + "{\\n")
-            insertions += removeLineAfter to (elseIndent + "}\\n")
+            insertions += elseLineAfter to (elseIndent + "{\n")
+            insertions += removeLineAfter to (elseIndent + "}\n")
         }
         insertions.sortedByDescending { it.first }.forEach { (position, text) ->
             updatedRegion = updatedRegion.substring(0, position) + text + updatedRegion.substring(position)
