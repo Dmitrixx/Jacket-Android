@@ -131,6 +131,22 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesAladinParserWhenUpstreamRenamesLocalMatchVariables() {
+        val renamedViewport = oldViewport.replace("vpMatch", "viewportMatch")
+        val renamedFileList = oldFileList.replace("flMatch", "listMatch")
+        val renamedSource = source(oldCall)
+            .replace(oldViewport, renamedViewport)
+            .replace(oldFileList, renamedFileList)
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(renamedSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertTrue(patched.contains("(?<quote>"))
+        assertFalse(patched.contains("var viewportMatch"))
+        assertFalse(patched.contains("var listMatch"))
+    }
+
+    @Test
     fun patchIsIdempotent() {
         val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
