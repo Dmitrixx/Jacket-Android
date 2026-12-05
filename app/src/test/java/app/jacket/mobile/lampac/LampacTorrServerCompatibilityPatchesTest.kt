@@ -53,7 +53,7 @@ class LampacTorrServerCompatibilityPatchesTest {
 
         assertTrue(patched.contains(".lampa-torrserver-asset"))
         assertTrue(patched.contains("desiredAssetMarker = conf.releases + \"|\" + downloadUrl"))
-        assertTrue(patched.contains("installedAssetMarker != desiredAssetMarker"))
+        assertTrue(patched.contains("!string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal)"))
         assertTrue(patched.contains("File.WriteAllText(assetMarkerPath, desiredAssetMarker);"))
         assertFalse(patched.contains(originalInstallStart))
         assertFalse(patched.contains(originalLinuxDownload))
