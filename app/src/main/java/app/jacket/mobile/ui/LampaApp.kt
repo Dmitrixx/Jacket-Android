@@ -136,7 +136,10 @@ fun LampaApp(onExit: () -> Unit) {
     // Read the delegated StateFlow snapshot once; this also keeps nullable progress
     // smart-casts stable inside Compose's deferred progress lambda.
     val progress = runtime.progress
-    LaunchedEffect(webReloadRequest) {
+    // Start the timeout again when WebView actually begins loading. The previous
+    // timer started at screen composition and could expire while Lampac was still
+    // preparing Debian/PRoot, before the main Lampa page had even started.
+    LaunchedEffect(webReloadRequest, webBootStatus) {
         delay(45_000)
         if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
             // Startup diagnostics stay in the journal. A modal overlay must
