@@ -72,7 +72,7 @@ class LampacProviderCompatibilityPatchesTest {
         val formattedViewport = """        var vpMatch =
             System.Text.RegularExpressions.Regex.Match(
                 html,
-                @"name=[""']viewporti[""']\\s+content=[""']([^""']+)[""']");
+                @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
         if (!vpMatch.Success)
         {
             return null;
