@@ -600,15 +600,147 @@ internal object LampacTorrServerCompatibilityPatches {
             .firstOrNull { it.range.first > patchedChmod.range.last }
             ?: throw IOException("Не найден cleanup-блок Linux TorrServer после chmod")
         val conditionPattern = Regex(
-            """(?m)^(?<indent>[ \t]*)if\s*\(\s*(?<name>\w+)\s*\)\s*$"""
+            """(?m)^(?<indent>[ \t]*)if[ \t]*\([ \t]*(?<name>\w+)[ \t]*\)[ \t]*$"""
         )
         val condition = conditionPattern.findAll(updatedRegion.substring(0, patchedChmod.range.first)).lastOrNull()
             ?: throw IOException("Не найден if-блок загрузки TorrServer перед chmod")
-        val elsePattern = Regex("""(?m)^(?<indent>[ \t]*)else\s*$""")
+        val elsePattern = Regex("""(?m)^(?<indent>[ \t]*)else[ \t]*$""")
         val elseLine = elsePattern.findAll(updatedRegion)
             .lastOrNull { it.range.first > patchedChmod.range.last && it.range.first < patchedRemove.range.first }
             ?: throw IOException("Не найден else-блок загрузки TorrServer после chmod")
 
+        // These regexes are intentionally line-anchored: using \s* before
+        // '
+
+        fun hasOpeningBrace(after: Int): Boolean =
+            updatedRegion.substring(after).trimStart().startsWith("{")
+
+        val conditionLineAfter = lineAfter(condition.range.last, "if")
+        val elseLineAfter = lineAfter(elseLine.range.last, "else")
+        val removeLineAfter = lineAfter(patchedRemove.range.last, "rm")
+        val conditionIndent = condition.groups["indent"]?.value.orEmpty()
+        val elseIndent = elseLine.groups["indent"]?.value.orEmpty()
+        val insertions = mutableListOf<Pair<Int, String>>()
+
+        if (!hasOpeningBrace(conditionLineAfter)) {
+            insertions += conditionLineAfter to (conditionIndent + "{\n")
+            insertions += elseLine.range.first to (conditionIndent + "}\n")
+        }
+        if (!hasOpeningBrace(elseLineAfter)) {
+            insertions += elseLineAfter to (elseIndent + "{\n")
+            insertions += removeLineAfter to (elseIndent + "}\n")
+        }
+        if (insertions.isEmpty()) return source
+
+        insertions.sortedByDescending { it.first }.forEach { (position, text) ->
+            updatedRegion = updatedRegion.substring(0, position) + text + updatedRegion.substring(position)
+        }
+        return source.substring(0, linuxRegionStart) + updatedRegion
+    }
+
+    private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
+        // Some patched blocks deliberately extend the original prefix.
+        val patchedIndex = source.indexOf(patched)
+        require(patchedIndex == source.lastIndexOf(patched)) {
+            "В исходнике TorrServer несколько исправленных блоков: $label."
+        }
+        if (patchedIndex >= 0) {
+            val remainder = source.removeRange(patchedIndex, patchedIndex + patched.length)
+            require(!remainder.contains(original)) {
+                "В исходнике TorrServer остался старый блок рядом с исправленным: $label."
+            }
+            return source
+        }
+
+        val exactCount = source.windowed(original.length, step = 1).count { it == original }
+        if (exactCount == 1) return source.replace(original, patched)
+        require(exactCount == 0) {
+            "В исходнике TorrServer несколько ожидаемых блоков: $label (найдено: $exactCount)."
+        }
+
+        // Fall back to whitespace-insensitive matching for harmless formatting changes.
+        val tokens = original.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        val flexiblePattern = Regex(tokens.joinToString("""\s+""") { Regex.escape(it) })
+        val matches = flexiblePattern.findAll(source).toList()
+        require(matches.size == 1) {
+            "Не найден единственный ожидаемый блок TorrServer: $label (найдено: " + matches.size + ")."
+        }
+        val match = matches.single()
+        return source.replaceRange(match.range, patched)
+    }
+
+    private fun removeIncompatibleBinary(
+        serverDirectory: File,
+        architecture: LampacRuntimeArchitecture
+    ): Boolean {
+        val binary = File(serverDirectory, "data/ts/TorrServer-linux")
+        if (!binary.exists()) return false
+        if (hasExpectedElfArchitecture(binary, architecture)) return false
+        if (!binary.delete()) {
+            throw IOException("Не удалось удалить несовместимый бинарник TorrServer")
+        }
+        return true
+    }
+
+    private fun hasExpectedElfArchitecture(
+        file: File,
+        architecture: LampacRuntimeArchitecture
+    ): Boolean {
+        val header = ByteArray(20)
+        file.inputStream().use { input ->
+            var offset = 0
+            while (offset < header.size) {
+                val count = input.read(header, offset, header.size - offset)
+                if (count <= 0) return false
+                offset += count
+            }
+        }
+
+        if (header[0] != 0x7f.toByte() ||
+            header[1] != 'E'.code.toByte() ||
+            header[2] != 'L'.code.toByte() ||
+            header[3] != 'F'.code.toByte() ||
+            (header[5].toInt() and 0xff) != 1
+        ) {
+            return false
+        }
+
+        val elfClass = header[4].toInt() and 0xff
+        val machine = (header[18].toInt() and 0xff) or
+            ((header[19].toInt() and 0xff) shl 8)
+
+        return when (architecture) {
+            LampacRuntimeArchitecture.ARM32 -> elfClass == 1 && machine == ELF_MACHINE_ARM
+            LampacRuntimeArchitecture.ARM64 -> elfClass == 2 && machine == ELF_MACHINE_AARCH64
+        }
+    }
+
+    private fun writeAtomically(target: File, content: String) {
+        val temporary = File(target.parentFile, target.name + ".lampa-tmp")
+        try {
+            temporary.writeText(content, Charsets.UTF_8)
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: Exception) {
+                if (!temporary.renameTo(target)) {
+                    throw IOException("Не удалось атомарно обновить ModInit.cs TorrServer")
+                }
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private const val ELF_MACHINE_ARM = 40
+    private const val ELF_MACHINE_AARCH64 = 183
+}
+ would consume the following newline and body indentation, moving
+        // the inserted braces past the first statement in each branch.
         fun lineAfter(index: Int, label: String): Int {
             val newline = updatedRegion.indexOf('\n', index)
             if (newline < 0) throw IOException("Не найден конец строки: $label")
