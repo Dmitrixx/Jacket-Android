@@ -1,5 +1,6 @@
 package app.jacket.mobile.lampac
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,6 +41,25 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
     }
 
     @Test
+    fun onlyMigratesTheBundledReadAheadDefaultAndPreservesOtherTorrServerSettings() {
+        val bundled = """{"BitTorr":{"ReaderReadAHead":83,"PreloadCache":0,"ResponsiveMode":false,"CacheSize":100663296}}"""
+        val patched = LampacTorrentPlaybackCompatibilityPatches.patchTorrServerSettingsJson(bundled)
+        val bitTorr = JSONObject(patched).getJSONObject("BitTorr")
+
+        assertEquals(95, bitTorr.getInt("ReaderReadAHead"))
+        assertEquals(0, bitTorr.getInt("PreloadCache"))
+        assertEquals(false, bitTorr.getBoolean("ResponsiveMode"))
+        assertEquals(100663296L, bitTorr.getLong("CacheSize"))
+        assertEquals(
+            patched,
+            LampacTorrentPlaybackCompatibilityPatches.patchTorrServerSettingsJson(patched)
+        )
+
+        val custom = """{"BitTorr":{"ReaderReadAHead":90,"PreloadCache":10}}"""
+        assertEquals(custom, LampacTorrentPlaybackCompatibilityPatches.patchTorrServerSettingsJson(custom))
+    }
+
+    @Test
     fun patchingIsIdempotent() {
         val pidTorOnce = LampacTorrentPlaybackCompatibilityPatches.patchPidTorController(pidTorSource())
         assertEquals(
@@ -61,21 +81,31 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         try {
             val pidTor = File(server, "module/PidTor/Controller.cs")
             val torrServer = File(server, "module/TorrServer/Controller.cs")
+            val settings = File(server, "data/ts/settings.json")
             assertTrue(pidTor.parentFile!!.mkdirs())
             assertTrue(torrServer.parentFile!!.mkdirs())
+            assertTrue(settings.parentFile!!.mkdirs())
             pidTor.writeText(pidTorSource(), Charsets.UTF_8)
             torrServer.writeText(torrServerSource(), Charsets.UTF_8)
+            settings.writeText(
+                """{"BitTorr":{"ReaderReadAHead":83,"PreloadCache":0,"ResponsiveMode":false}}""",
+                Charsets.UTF_8
+            )
 
             val first = LampacTorrentPlaybackCompatibilityPatches.apply(server)
             assertEquals(1, first.pidTorFilesFound)
             assertEquals(1, first.pidTorFilesUpdated)
             assertEquals(1, first.torrServerFilesFound)
             assertEquals(1, first.torrServerFilesUpdated)
+            assertEquals(1, first.settingsFileFound)
+            assertEquals(1, first.settingsFileUpdated)
+            assertEquals(95, JSONObject(settings.readText()).getJSONObject("BitTorr").getInt("ReaderReadAHead"))
 
             val second = LampacTorrentPlaybackCompatibilityPatches.apply(server)
             assertEquals(0, second.updatedFiles)
             assertEquals(1, second.pidTorFilesAlreadyPatched)
             assertEquals(1, second.torrServerFilesAlreadyPatched)
+            assertEquals(1, second.settingsFileAlreadyCurrent)
         } finally {
             server.deleteRecursively()
         }
