@@ -143,7 +143,7 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
                 )
             } catch (_: Exception) {
                 if (!temporary.renameTo(target)) {
-                    throw IOException("Не удалось атомарно обновить \${target.name}")
+                    throw IOException("Не удалось атомарно обновить ${target.name}")
                 }
             }
         } finally {
