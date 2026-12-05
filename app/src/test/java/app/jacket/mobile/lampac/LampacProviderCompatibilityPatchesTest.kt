@@ -51,7 +51,7 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(patched.contains("(?<json>"))
         assertTrue(patched.contains("Groups[\"json\"]"))
         assertTrue(patched.contains("Regex.Unescape"))
-        assertFalse(patched.contains("name=[""']viewporti"))
+        assertFalse(patched.contains("""name=[""']viewporti"""))
         assertFalse(patched.contains("fileList\\s*=\\s*JSON\\.parse\\('"))
     }
 
