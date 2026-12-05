@@ -45,13 +45,19 @@ internal object LampacProviderCompatibilityPatches {
             }
         }
         if (string.IsNullOrWhiteSpace(viewporti))
-            return null;"""
+        {
+            Serilog.Log.Warning("Aladin: viewporti metadata was not found in player HTML.");
+            return null;
+        }"""
 
     private const val ORIGINAL_FILE_LIST = """        var flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\('([^']+)'\);");
         if (!flMatch.Success)
             flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\(""([^""]+)""\);");
         if (!flMatch.Success)
-            return null;"""
+        {
+            Serilog.Log.Warning("Aladin: fileList JSON was not found in player HTML.");
+            return null;
+        }"""
 
     private const val PATCHED_FILE_LIST = """        var flMatch = System.Text.RegularExpressions.Regex.Match(
             html,
@@ -63,6 +69,60 @@ internal object LampacProviderCompatibilityPatches {
     private const val ORIGINAL_RAW_JSON = """            string rawJson = flMatch.Groups[1].Value;"""
     private const val PATCHED_RAW_JSON =
         """            string rawJson = System.Text.RegularExpressions.Regex.Unescape(flMatch.Groups["json"].Value);"""
+    private const val ORIGINAL_DIRECT_ROOT = """                var root = await httpHydra.Get<DirectRoot>(uri.ToString(), safety: true);
+                if (root?.data?.file?.hlsSource != null && root.data.file.hlsSource.Count > 0)
+                    data = root.data;"""
+    private const val PATCHED_DIRECT_ROOT = """                var root = await httpHydra.Get<DirectRoot>(uri.ToString(), safety: true);
+                if (root?.data?.file?.hlsSource != null && root.data.file.hlsSource.Count > 0)
+                    data = root.data;
+                else
+                    Serilog.Log.Warning("Aladin: direct API returned no HLS sources; trying BNSI fallback.");"""
+
+    private const val ORIGINAL_TOKEN_CHECK = """        if (string.IsNullOrEmpty(token))
+            return null;"""
+    private const val PATCHED_TOKEN_CHECK = """        if (string.IsNullOrEmpty(token))
+        {
+            Serilog.Log.Warning("Aladin: BNSI fallback skipped because no module token is configured.");
+            return null;
+        }"""
+
+    private const val ORIGINAL_HTML_CHECK = """        if (string.IsNullOrEmpty(html))
+            return null;"""
+    private const val PATCHED_HTML_CHECK = """        if (string.IsNullOrEmpty(html))
+        {
+            Serilog.Log.Warning("Aladin: BNSI player page returned no HTML.");
+            return null;
+        }"""
+
+    private const val ORIGINAL_ACT_ID_CHECK = """        if (string.IsNullOrEmpty(actId))
+            return null;"""
+    private const val PATCHED_ACT_ID_CHECK = """        if (string.IsNullOrEmpty(actId))
+        {
+            Serilog.Log.Warning("Aladin: fileList did not contain an active movie/episode id for the selected translation.");
+            return null;
+        }"""
+
+    private const val ORIGINAL_FILE_LIST_CATCH = """        catch { }"""
+    private const val PATCHED_FILE_LIST_CATCH = """        catch (System.Exception error)
+        {
+            Serilog.Log.Warning(error, "Aladin: fileList JSON could not be parsed.");
+        }"""
+
+    private const val ORIGINAL_BNSI_EMPTY = """        if (bnsiResp?.hlsSource == null || bnsiResp.hlsSource.Count == 0)
+            return null;"""
+    private const val PATCHED_BNSI_EMPTY = """        if (bnsiResp?.hlsSource == null || bnsiResp.hlsSource.Count == 0)
+        {
+            Serilog.Log.Warning("Aladin: BNSI endpoint returned no HLS sources after the Borth retry.");
+            return null;
+        }"""
+
+    private const val ORIGINAL_NO_HLS = """            if (data?.file?.hlsSource == null || data.file.hlsSource.Count == 0)
+                return cacheEntry.Fail("data", refresh_proxy: true);"""
+    private const val PATCHED_NO_HLS = """            if (data?.file?.hlsSource == null || data.file.hlsSource.Count == 0)
+            {
+                Serilog.Log.Warning("Aladin: both direct API and BNSI fallback returned no HLS sources.");
+                return cacheEntry.Fail("data", refresh_proxy: true);
+            }"""
 
     data class Report(
         val filesFound: Int,
@@ -114,6 +174,13 @@ internal object LampacProviderCompatibilityPatches {
         patched = replaceBlock(patched, ORIGINAL_VIEWPORT, PATCHED_VIEWPORT, "viewporti parser")
         patched = replaceBlock(patched, ORIGINAL_FILE_LIST, PATCHED_FILE_LIST, "fileList parser")
         patched = replaceBlock(patched, ORIGINAL_RAW_JSON, PATCHED_RAW_JSON, "fileList JSON decode")
+        patched = replaceOptionalBlock(patched, ORIGINAL_DIRECT_ROOT, PATCHED_DIRECT_ROOT)
+        patched = replaceOptionalBlock(patched, ORIGINAL_TOKEN_CHECK, PATCHED_TOKEN_CHECK)
+        patched = replaceOptionalBlock(patched, ORIGINAL_HTML_CHECK, PATCHED_HTML_CHECK)
+        patched = replaceOptionalBlock(patched, ORIGINAL_ACT_ID_CHECK, PATCHED_ACT_ID_CHECK)
+        patched = replaceOptionalBlock(patched, ORIGINAL_FILE_LIST_CATCH, PATCHED_FILE_LIST_CATCH)
+        patched = replaceOptionalBlock(patched, ORIGINAL_BNSI_EMPTY, PATCHED_BNSI_EMPTY)
+        patched = replaceOptionalBlock(patched, ORIGINAL_NO_HLS, PATCHED_NO_HLS)
         return patched
     }
 
@@ -132,6 +199,20 @@ internal object LampacProviderCompatibilityPatches {
         require(originalCount == 1) {
             "Не найден ожидаемый блок исходника Aladin: $label."
         }
+        return source.replace(original, patched)
+    }
+
+    private fun replaceOptionalBlock(source: String, original: String, patched: String): String {
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
+        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
+
+        require(!(originalCount > 0 && patchedCount > 0)) {
+            "Исходник Aladin содержит одновременно старый и диагностический блок."
+        }
+        require(originalCount <= 1 && patchedCount <= 1) {
+            "В исходнике Aladin изменилось количество диагностических блоков."
+        }
+        if (patchedCount == 1 || originalCount == 0) return source
         return source.replace(original, patched)
     }
 
