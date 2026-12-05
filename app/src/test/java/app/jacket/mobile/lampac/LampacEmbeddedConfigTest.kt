@@ -130,13 +130,14 @@ class LampacEmbeddedConfigTest {
     }
 
     @Test
-    fun defaultCustomPluginsExposeGStreamerWithoutMusic() {
+    fun defaultCustomPluginsExposeGStreamerAndPotokWithoutMusic() {
         val config = JSONObject(LampacEmbeddedConfig.buildJson())
         val plugins = config.getJSONObject("LampaWeb").getJSONArray("customPlugins")
         val urls = (0 until plugins.length()).map { plugins.getJSONObject(it).getString("url") }
 
         assertFalse(urls.any { it.contains("/music") })
         assertTrue("{localhost}/gst.js" in urls)
+        assertTrue("{localhost}/naked-gun/lampa-client.js" in urls)
         assertTrue(LampacEmbeddedConfig.ensureDefaultCustomPlugins(config).not())
     }
 
@@ -154,10 +155,11 @@ class LampacEmbeddedConfigTest {
         val actual = config.getJSONObject("LampaWeb").getJSONArray("customPlugins")
         val urls = (0 until actual.length()).map { actual.getJSONObject(it).getString("url") }
 
-        assertEquals(2, actual.length())
+        assertEquals(3, actual.length())
         assertFalse(urls.any { it.contains("/music") })
         assertTrue("https://example.invalid/custom.js" in urls)
         assertTrue("{localhost}/gst.js" in urls)
+        assertTrue("{localhost}/naked-gun/lampa-client.js" in urls)
         assertFalse(LampacEmbeddedConfig.ensureDefaultCustomPlugins(config))
     }
 
@@ -275,6 +277,25 @@ class LampacEmbeddedConfigTest {
         assertEquals("preserve-token", normalized.getJSONObject("Filmix").getString("token"))
         assertEquals(8, normalized.getJSONObject("Filmix").getInt("priority"))
         assertTrue(normalized.getJSONObject("custom").getBoolean("keep"))
+    }
+
+    @Test
+    fun explicitlyEnablesPotokWithoutChangingOtherModuleExclusions() {
+        val config = JSONObject().put(
+            "BaseModule",
+            JSONObject().put(
+                "SkipModules",
+                JSONArray(listOf("Potok", "GStreamer", "DLNA"))
+            )
+        )
+
+        assertTrue(LampacEmbeddedConfig.ensurePotokEnabled(config))
+        assertEquals(
+            listOf("GStreamer", "DLNA"),
+            config.getJSONObject("BaseModule").getJSONArray("SkipModules").toStrings()
+        )
+        assertFalse(LampacEmbeddedConfig.ensurePotokEnabled(config))
+        assertTrue("Potok" in LampacCoreModuleManifestPolicy.DEFAULT_ENABLED_MODULES)
     }
 
     @Test
