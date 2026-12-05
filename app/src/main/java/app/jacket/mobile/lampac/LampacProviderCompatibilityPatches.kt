@@ -265,7 +265,7 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_VIEWPORT,
             "viewporti parser",
             Regex(
-                """(?ms)^(?<indent>[ \t]*)(?:var|System\.Text\.RegularExpressions\.Match)\s+(?<matchName>\w+)\s*=\s*[\s\S]*?viewporti[\s\S]*?string\s+viewporti\s*=\s*\k<matchName>\.Groups\[\s*1\s*]\.Value\s*;"""
+                """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+(?<matchName>\w+)\s*=\s*[\s\S]*?viewporti[\s\S]*?string\s+viewporti\s*=\s*\k<matchName>\.Groups\[\s*1\s*]\.Value\s*;"""
             )
         )
 
