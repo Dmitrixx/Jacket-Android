@@ -590,27 +590,27 @@ internal object LampacTorrServerCompatibilityPatches {
         }
         var updatedRegion = source.substring(linuxRegionStart)
         val chmodPattern = Regex(
-            """(?m)^(?<indent>[ \\t]*)[^\\r\\n]*Bash\\.Comand[^\\r\\n]*chmod[^\\r\\n]*tspath[^\\r\\n]*;[ \\t]*$"""
+            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*chmod[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
         )
         val removePattern = Regex(
-            """(?m)^(?<indent>[ \\t]*)[^\\r\\n]*Bash\\.Comand[^\\r\\n]*rm[ \\t]+-f[^\\r\\n]*tspath[^\\r\\n]*;[ \\t]*$"""
+            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*rm[ \t]+-f[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
         )
         val patchedChmod = chmodPattern.findAll(updatedRegion).single()
         val patchedRemove = removePattern.findAll(updatedRegion)
             .firstOrNull { it.range.first > patchedChmod.range.last }
             ?: throw IOException("Не найден cleanup-блок Linux TorrServer после chmod")
         val conditionPattern = Regex(
-            """(?m)^(?<indent>[ \\t]*)if\\s*\\(\\s*(?<name>\\w+)\\s*\\)\\s*$"""
+            """(?m)^(?<indent>[ \t]*)if\s*\(\s*(?<name>\w+)\s*\)\s*$"""
         )
         val condition = conditionPattern.findAll(updatedRegion.substring(0, patchedChmod.range.first)).lastOrNull()
             ?: throw IOException("Не найден if-блок загрузки TorrServer перед chmod")
-        val elsePattern = Regex("""(?m)^(?<indent>[ \\t]*)else\\s*$""")
+        val elsePattern = Regex("""(?m)^(?<indent>[ \t]*)else\s*$""")
         val elseLine = elsePattern.findAll(updatedRegion)
             .lastOrNull { it.range.first > patchedChmod.range.last && it.range.first < patchedRemove.range.first }
             ?: throw IOException("Не найден else-блок загрузки TorrServer после chmod")
 
         fun lineAfter(index: Int, label: String): Int {
-            val newline = updatedRegion.indexOf('\\n', index)
+            val newline = updatedRegion.indexOf('\n', index)
             if (newline < 0) throw IOException("Не найден конец строки: $label")
             return newline + 1
         }
@@ -626,12 +626,12 @@ internal object LampacTorrServerCompatibilityPatches {
         val insertions = mutableListOf<Pair<Int, String>>()
 
         if (!hasOpeningBrace(conditionLineAfter)) {
-            insertions += conditionLineAfter to (conditionIndent + "{\\n")
-            insertions += elseLine.range.first to (conditionIndent + "}\\n")
+            insertions += conditionLineAfter to (conditionIndent + "{\n")
+            insertions += elseLine.range.first to (conditionIndent + "}\n")
         }
         if (!hasOpeningBrace(elseLineAfter)) {
-            insertions += elseLineAfter to (elseIndent + "{\\n")
-            insertions += removeLineAfter to (elseIndent + "}\\n")
+            insertions += elseLineAfter to (elseIndent + "{\n")
+            insertions += removeLineAfter to (elseIndent + "}\n")
         }
         if (insertions.isEmpty()) return source
 
