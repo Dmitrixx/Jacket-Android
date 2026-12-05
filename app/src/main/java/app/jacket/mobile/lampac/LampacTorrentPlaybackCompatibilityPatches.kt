@@ -36,12 +36,12 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         val torrServerFilesFound: Int,
         val torrServerFilesUpdated: Int,
         val torrServerFilesAlreadyPatched: Int,
-        val settingsFileFound: Int,
-        val settingsFileUpdated: Int,
-        val settingsFileUnchanged: Int
+        val settingsFilesFound: Int,
+        val settingsFilesUpdated: Int,
+        val settingsFilesUnchanged: Int
     ) {
         val updatedFiles: Int
-            get() = pidTorFilesUpdated + torrServerFilesUpdated + settingsFileUpdated
+            get() = pidTorFilesUpdated + torrServerFilesUpdated + settingsFilesUpdated
     }
 
     fun apply(serverDirectory: File): Report {
@@ -85,17 +85,23 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         val (torrServerUpdated, torrServerAlready) =
             patchFiles(torrServerFiles, ::patchTorrServerController)
 
-        val settingsFile = File(serverDirectory, "data/ts/settings.json")
+        // Patch both the module template (used on a first install) and the
+        // user's existing data copy. Only the old bundled 83% value is migrated.
+        val settingsFiles = (
+            roots.map { File(it, "TorrServer/settings.json") } +
+                File(serverDirectory, "data/ts/settings.json")
+            ).filter { it.isFile }
+            .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
         var settingsUpdated = 0
-        var settingsAlreadyCurrent = 0
-        if (settingsFile.isFile) {
+        var settingsUnchanged = 0
+        settingsFiles.forEach { settingsFile ->
             val original = settingsFile.readText(Charsets.UTF_8)
             val patched = patchTorrServerSettingsJson(original)
             if (patched != original) {
                 writeAtomically(settingsFile, patched)
-                settingsUpdated = 1
+                settingsUpdated += 1
             } else {
-                settingsAlreadyCurrent = 1
+                settingsUnchanged += 1
             }
         }
 
@@ -106,9 +112,9 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
             torrServerFilesFound = torrServerFiles.size,
             torrServerFilesUpdated = torrServerUpdated,
             torrServerFilesAlreadyPatched = torrServerAlready,
-            settingsFileFound = if (settingsFile.isFile) 1 else 0,
-            settingsFileUpdated = settingsUpdated,
-            settingsFileUnchanged = settingsAlreadyCurrent
+            settingsFilesFound = settingsFiles.size,
+            settingsFilesUpdated = settingsUpdated,
+            settingsFilesUnchanged = settingsUnchanged
         )
     }
 
