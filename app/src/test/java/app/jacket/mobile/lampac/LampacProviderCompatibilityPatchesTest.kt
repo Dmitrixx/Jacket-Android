@@ -56,6 +56,38 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesAladinControllerWithWindowsLineEndings() {
+        val windowsSource = source(oldCall).replace("\n", "\r\n")
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(windowsSource)
+
+        assertTrue(patched.contains(newCall))
+        assertTrue(patched.contains("viewporti = null"))
+        assertTrue(patched.contains("\r\n"))
+        assertFalse(Regex("(?<!\\r)\\n").containsMatchIn(patched))
+    }
+
+    @Test
+    fun patchesViewportBlockWithDifferentWhitespaceAndBraces() {
+        val formattedViewport = """        var vpMatch =
+            System.Text.RegularExpressions.Regex.Match(
+                html,
+                @"name=[""']viewporti[""']\\s+content=[""']([^""']+)[""']");
+        if (!vpMatch.Success)
+        {
+            return null;
+        }
+        string viewporti = vpMatch.Groups[1].Value;"""
+        val formattedSource = source(oldCall).replace(oldViewport, formattedViewport)
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(formattedSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertTrue(patched.contains("RegexOptions.IgnoreCase"))
+        assertFalse(patched.contains("var vpMatch ="))
+    }
+
+    @Test
     fun patchIsIdempotent() {
         val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
