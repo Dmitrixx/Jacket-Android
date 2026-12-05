@@ -127,7 +127,7 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(patched.contains("viewporti = null"))
         assertTrue(patched.contains("(?<json>"))
         assertFalse(patched.contains("var vpMatch ="))
-        assertFalse(patched.contains("var flMatch ="))
+        assertTrue(patched.contains("(?<quote>"))
     }
 
     @Test
