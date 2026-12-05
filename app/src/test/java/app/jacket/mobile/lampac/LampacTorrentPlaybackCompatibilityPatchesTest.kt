@@ -81,31 +81,33 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         try {
             val pidTor = File(server, "module/PidTor/Controller.cs")
             val torrServer = File(server, "module/TorrServer/Controller.cs")
-            val settings = File(server, "data/ts/settings.json")
+            val bundledSettings = File(server, "module/TorrServer/settings.json")
+            val dataSettings = File(server, "data/ts/settings.json")
             assertTrue(pidTor.parentFile!!.mkdirs())
             assertTrue(torrServer.parentFile!!.mkdirs())
-            assertTrue(settings.parentFile!!.mkdirs())
+            assertTrue(bundledSettings.parentFile!!.mkdirs())
+            assertTrue(dataSettings.parentFile!!.mkdirs())
             pidTor.writeText(pidTorSource(), Charsets.UTF_8)
             torrServer.writeText(torrServerSource(), Charsets.UTF_8)
-            settings.writeText(
-                """{"BitTorr":{"ReaderReadAHead":83,"PreloadCache":0,"ResponsiveMode":false}}""",
-                Charsets.UTF_8
-            )
+            val stockSettings = """{"BitTorr":{"ReaderReadAHead":83,"PreloadCache":0,"ResponsiveMode":false}}"""
+            bundledSettings.writeText(stockSettings, Charsets.UTF_8)
+            dataSettings.writeText(stockSettings, Charsets.UTF_8)
 
             val first = LampacTorrentPlaybackCompatibilityPatches.apply(server)
             assertEquals(1, first.pidTorFilesFound)
             assertEquals(1, first.pidTorFilesUpdated)
             assertEquals(1, first.torrServerFilesFound)
             assertEquals(1, first.torrServerFilesUpdated)
-            assertEquals(1, first.settingsFileFound)
-            assertEquals(1, first.settingsFileUpdated)
-            assertEquals(95, JSONObject(settings.readText()).getJSONObject("BitTorr").getInt("ReaderReadAHead"))
+            assertEquals(2, first.settingsFilesFound)
+            assertEquals(2, first.settingsFilesUpdated)
+            assertEquals(95, JSONObject(bundledSettings.readText()).getJSONObject("BitTorr").getInt("ReaderReadAHead"))
+            assertEquals(95, JSONObject(dataSettings.readText()).getJSONObject("BitTorr").getInt("ReaderReadAHead"))
 
             val second = LampacTorrentPlaybackCompatibilityPatches.apply(server)
             assertEquals(0, second.updatedFiles)
             assertEquals(1, second.pidTorFilesAlreadyPatched)
             assertEquals(1, second.torrServerFilesAlreadyPatched)
-            assertEquals(1, second.settingsFileUnchanged)
+            assertEquals(2, second.settingsFilesUnchanged)
         } finally {
             server.deleteRecursively()
         }
