@@ -10,10 +10,34 @@ import java.nio.file.Files
 class LampacTorrServerCompatibilityPatchesTest {
     private val originalArchDetection =
         """string arch = uname.Contains("x86_64") ? "amd64" : (uname.Contains("i386") || uname.Contains("i686")) ? "386" : uname.Contains("aarch64") ? "arm64" : uname.Contains("armv7") ? "arm7" : uname.Contains("armv6") ? "arm5" : "amd64";"""
+    private val originalInstallStart = """            async Task install()
+            {
+                try
+                {
+                    if (conf.releases == "latest")"""
+
+    private val originalWindowsDownload = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (!success)
+                                File.Delete(tspath);"""
+
+    private val originalLinuxDownload = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (success)
+                                Bash.Comand($"chmod +x {tspath}");
+                            else
+                                Bash.Comand($"rm -f {tspath}");"""
+
+    private fun fullSource(): String = listOf(
+        "string uname = await Bash.ComandAsync(\"uname -m\");",
+        originalArchDetection,
+        originalInstallStart,
+        originalWindowsDownload,
+        originalLinuxDownload
+    ).joinToString("\n")
+
 
     @Test
     fun selectsBinaryUsingDotnetProcessArchitectureNotKernelUname() {
-        val source = "string uname = await Bash.ComandAsync(\"uname -m\"); $originalArchDetection"
+        val source = fullSource()
 
         val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
 
@@ -25,7 +49,7 @@ class LampacTorrServerCompatibilityPatchesTest {
 
     @Test
     fun sourcePatchIsIdempotent() {
-        val source = "namespace TorrServer; $originalArchDetection"
+        val source = fullSource()
         val first = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
         val second = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(first)
 
@@ -38,7 +62,7 @@ class LampacTorrServerCompatibilityPatchesTest {
         try {
             val modInit = File(server, "module/TorrServer/ModInit.cs")
             assertTrue(modInit.parentFile!!.mkdirs())
-            modInit.writeText(originalArchDetection, Charsets.UTF_8)
+            modInit.writeText(fullSource(), Charsets.UTF_8)
 
             val binary = File(server, "data/ts/TorrServer-linux")
             assertTrue(binary.parentFile!!.mkdirs())
@@ -66,7 +90,7 @@ class LampacTorrServerCompatibilityPatchesTest {
         try {
             val modInit = File(server, "module/TorrServer/ModInit.cs")
             assertTrue(modInit.parentFile!!.mkdirs())
-            modInit.writeText(originalArchDetection, Charsets.UTF_8)
+            modInit.writeText(fullSource(), Charsets.UTF_8)
 
             val binary = File(server, "data/ts/TorrServer-linux")
             assertTrue(binary.parentFile!!.mkdirs())
