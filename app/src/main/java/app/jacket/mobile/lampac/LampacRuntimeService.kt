@@ -752,6 +752,16 @@ class LampacRuntimeService : Service() {
                     .map { it.lowercase() }
                     .toSet()
             }.onSuccess { registered ->
+                if ("pidtor" in registered) {
+                    LampacRuntimeState.appendLog(
+                        "PidTor: источник зарегистрирован в /lite/withsearch; проверка регистрации пройдена."
+                    )
+                } else {
+                    LampacRuntimeState.appendLog(
+                        "PidTor: источник отсутствует в /lite/withsearch. Проверьте PidTor, Online и исключения SkipModules."
+                    )
+                }
+
                 if ("aladin" in registered) {
                     LampacRuntimeState.appendLog(
                         "Aladin: источник зарегистрирован в /lite/withsearch; серверный модуль загружен."
