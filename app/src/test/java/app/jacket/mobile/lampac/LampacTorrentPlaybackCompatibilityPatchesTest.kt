@@ -13,7 +13,6 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         """string hash = await Http.Post(torrentsUri, payload, timeoutSeconds: 15, headers: ts.header);""",
         """var stat = await Http.Get<Stat>(streamUri, timeoutSeconds: 20, headers: ts.header);""",
         """timeoutSeconds: 15,""",
-        """timeoutSeconds: 15,""",
         """hls_manifest_timeout: (int)TimeSpan.FromSeconds(60).TotalMilliseconds""",
         """hls_manifest_timeout: (int)TimeSpan.FromSeconds(60).TotalMilliseconds"""
     ).joinToString("\n")
@@ -85,7 +84,6 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
             val dataSettings = File(server, "data/ts/settings.json")
             assertTrue(pidTor.parentFile!!.mkdirs())
             assertTrue(torrServer.parentFile!!.mkdirs())
-            assertTrue(bundledSettings.parentFile!!.mkdirs())
             assertTrue(dataSettings.parentFile!!.mkdirs())
             pidTor.writeText(pidTorSource(), Charsets.UTF_8)
             torrServer.writeText(torrServerSource(), Charsets.UTF_8)
