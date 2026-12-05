@@ -102,6 +102,9 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertTrue(patched.contains("File.WriteAllText(assetMarkerPath, desiredAssetMarker);"))
         assertTrue(patched.contains("TorrServer binary downloaded: {Asset}"))
         assertTrue(patched.contains("TorrServer binary download failed: {Asset}"))
+        assertTrue(patched.contains("TorrServer GStreamer download failed; trying standard asset: {Asset}"))
+        assertTrue(patched.contains("TorrServer standard fallback download failed: {Asset}"))
+        assertTrue(patched.contains("downloadUrl = standardDownloadUrl;"))
         assertFalse(patched.contains(originalInstallStart))
         assertFalse(patched.contains(originalLinuxDownload))
     }
@@ -222,6 +225,60 @@ class LampacTorrServerCompatibilityPatchesTest {
             assertEquals(1, report.updatedFiles)
             assertFalse(report.incompatibleBinaryRemoved)
             assertTrue(binary.isFile)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun keepsDownloadedStandardFallbackForTheSameMatriX152Arm64Release() {
+        val server = Files.createTempDirectory("lampac-torrserver-standard-fallback").toFile()
+        try {
+            val init = File(server, "init.conf")
+            init.writeText("""{"TorrServer":{"releases":"MatriX.152"}}""", Charsets.UTF_8)
+            val data = File(server, "data/ts")
+            assertTrue(data.mkdirs())
+            val binary = File(data, "TorrServer-linux")
+            binary.writeBytes(byteArrayOf(1, 2, 3))
+            File(data, ".lampa-torrserver-asset").writeText(
+                "MatriX.152|https://github.com/YouROK/TorrServer/releases/download/MatriX.152/TorrServer-linux-arm64",
+                Charsets.UTF_8
+            )
+
+            assertFalse(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertTrue(binary.isFile)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun doesNotKeepStandardFallbackMarkerFromAnotherRelease() {
+        val server = Files.createTempDirectory("lampac-torrserver-old-fallback").toFile()
+        try {
+            val init = File(server, "init.conf")
+            init.writeText("""{"TorrServer":{"releases":"MatriX.152"}}""", Charsets.UTF_8)
+            val data = File(server, "data/ts")
+            assertTrue(data.mkdirs())
+            val binary = File(data, "TorrServer-linux")
+            binary.writeBytes(byteArrayOf(1, 2, 3))
+            File(data, ".lampa-torrserver-asset").writeText(
+                "MatriX.151|https://github.com/YouROK/TorrServer/releases/download/MatriX.151/TorrServer-linux-arm64",
+                Charsets.UTF_8
+            )
+
+            assertTrue(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertFalse(binary.exists())
         } finally {
             server.deleteRecursively()
         }
