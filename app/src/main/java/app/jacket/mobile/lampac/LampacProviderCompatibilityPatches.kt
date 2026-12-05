@@ -329,17 +329,27 @@ internal object LampacProviderCompatibilityPatches {
     }
 
     private fun replaceOptionalBlock(source: String, original: String, patched: String): String {
-        val originalCount = source.windowed(original.length, step = 1).count { it == original }
-        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
+        // Diagnostic replacements intentionally wrap the original statement.
+        // Search for the complete patched block first, then check for a second
+        // stale copy outside it. Counting raw substrings would falsely report
+        // both versions because the old statement is contained inside the new one.
+        val patchedIndex = source.indexOf(patched)
+        require(patchedIndex == source.lastIndexOf(patched)) {
+            "В исходнике Aladin несколько диагностических блоков."
+        }
+        if (patchedIndex >= 0) {
+            val withoutPatchedBlock = source.removeRange(patchedIndex, patchedIndex + patched.length)
+            require(!withoutPatchedBlock.contains(original)) {
+                "В исходнике Aladin остался старый диагностический блок рядом с исправленным."
+            }
+            return source
+        }
 
-        require(!(originalCount > 0 && patchedCount > 0)) {
-            "Исходник Aladin содержит одновременно старый и диагностический блок."
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
+        require(originalCount <= 1) {
+            "В исходнике Aladin несколько старых диагностических блоков."
         }
-        require(originalCount <= 1 && patchedCount <= 1) {
-            "В исходнике Aladin изменилось количество диагностических блоков."
-        }
-        if (patchedCount == 1 || originalCount == 0) return source
-        return source.replace(original, patched)
+        return if (originalCount == 0) source else source.replace(original, patched)
     }
 
     private fun writeAtomically(target: File, content: String) {
