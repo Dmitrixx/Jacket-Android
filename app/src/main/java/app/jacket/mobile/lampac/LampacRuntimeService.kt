@@ -654,12 +654,23 @@ class LampacRuntimeService : Service() {
                 "Lampac: не удалось прочитать реестр модулей из /version?type=build."
             )
         } else {
+            val enabledModules = runCatching {
+                LampacRuntimeInstaller(applicationContext).readModuleSettings().enabledModuleIds
+            }.onFailure {
+                LampacRuntimeState.appendLog(
+                    "Не удалось прочитать список включённых модулей для проверки реестра: ${safeMessage(it)}"
+                )
+            }.getOrNull()
             val expected = listOf(
                 "LampaWeb", "Catalog", "Tracks", "Sync", "TimeCode",
                 "GStreamer", "TorrServer", "CubProxy", "TmdbProxy",
                 "Online", "SISI", "JacRed", "AdminPanel"
             )
-            val missing = expected.filterNot(loadedModules::contains)
+            // A module explicitly disabled in SkipModules is not expected in the
+            // compiled assembly registry; do not report its absence as a failure.
+            val missing = expected
+                .filter { enabledModules == null || it in enabledModules }
+                .filterNot(loadedModules::contains)
             LampacRuntimeState.appendLog(
                 "Lampac: загружено модулей ${loadedModules.size}; " +
                     "LampaWeb/Catalog/Tracks/Sync/GStreamer/TorrServer проверены. " +
@@ -687,13 +698,6 @@ class LampacRuntimeService : Service() {
         // Filmix is optional in the TV module selector. Do not emit a false
         // startup warning when the user intentionally excluded it in SkipModules
         // (or excluded its OnlinePaid parent group).
-        val enabledModules = runCatching {
-            LampacRuntimeInstaller(applicationContext).readModuleSettings().enabledModuleIds
-        }.onFailure {
-            LampacRuntimeState.appendLog(
-                "Не удалось прочитать список включённых модулей для проверки Filmix: ${safeMessage(it)}"
-            )
-        }.getOrNull()
         val filmixExpected = enabledModules == null || "Filmix" in enabledModules
         val withSearch = readLoopbackDiagnostic("/lite/withsearch")
         if (!filmixExpected) {
