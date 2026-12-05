@@ -97,7 +97,8 @@ internal object LampacTorrServerCompatibilityPatches {
         val updatedFiles: Int,
         val alreadyPatchedFiles: Int,
         val unrecognizedFiles: Int,
-        val incompatibleBinaryRemoved: Boolean
+        val incompatibleBinaryRemoved: Boolean,
+        val patchErrors: List<String> = emptyList()
     )
 
     /**
@@ -214,17 +215,35 @@ internal object LampacTorrServerCompatibilityPatches {
         var updated = 0
         var alreadyPatched = 0
         var unrecognized = 0
+        val patchErrors = mutableListOf<String>()
 
         sources.forEach { sourceFile ->
-            val original = sourceFile.readText(Charsets.UTF_8)
-            val patched = runCatching { patchTorrServerArchitectureSource(original) }.getOrNull()
-            when {
-                patched == null -> unrecognized += 1
-                patched == original -> alreadyPatched += 1
-                else -> {
-                    writeAtomically(sourceFile, patched)
-                    updated += 1
-                }
+            val originalResult = runCatching { sourceFile.readText(Charsets.UTF_8) }
+            if (originalResult.isFailure) {
+                unrecognized += 1
+                patchErrors += "${sourceFile.name}: не удалось прочитать исходник (${originalResult.exceptionOrNull()?.javaClass?.simpleName ?: "ошибка"})."
+                return@forEach
+            }
+
+            val original = originalResult.getOrThrow()
+            val patchResult = runCatching { patchTorrServerArchitectureSource(original) }
+            if (patchResult.isFailure) {
+                unrecognized += 1
+                val reason = patchResult.exceptionOrNull()?.message
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.take(240)
+                    ?: patchResult.exceptionOrNull()?.javaClass?.simpleName
+                    ?: "неизвестная ошибка"
+                patchErrors += "${sourceFile.parentFile?.name ?: "TorrServer"}: $reason"
+                return@forEach
+            }
+
+            val patched = patchResult.getOrThrow()
+            if (patched == original) {
+                alreadyPatched += 1
+            } else {
+                writeAtomically(sourceFile, patched)
+                updated += 1
             }
         }
 
@@ -241,7 +260,8 @@ internal object LampacTorrServerCompatibilityPatches {
             updatedFiles = updated,
             alreadyPatchedFiles = alreadyPatched,
             unrecognizedFiles = unrecognized,
-            incompatibleBinaryRemoved = removed
+            incompatibleBinaryRemoved = removed,
+            patchErrors = patchErrors
         )
     }
 
