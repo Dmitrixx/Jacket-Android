@@ -183,10 +183,18 @@ internal object LampacProviderCompatibilityPatches {
     }
 
     internal fun patchAladinControllerSource(source: String): String {
-        var patched = source
+        // ModuleRepository extracts ZIP archives supplied by external module
+        // repositories. Preserve their original line-ending style, but normalize
+        // before matching so CRLF source does not look like an upstream code change.
+        val lineEnding = when {
+            "\\r\\n" in source -> "\\r\\n"
+            '\\r' in source -> "\\r"
+            else -> "\\n"
+        }
+        var patched = source.replace("\\r\\n", "\\n").replace('\\r', '\\n')
         patched = replaceBlock(patched, ORIGINAL_CALL, PATCHED_CALL, "HostStreamProxy")
-        patched = replaceBlock(patched, ORIGINAL_VIEWPORT, PATCHED_VIEWPORT, "viewporti parser")
-        patched = replaceBlock(patched, ORIGINAL_FILE_LIST, PATCHED_FILE_LIST, "fileList parser")
+        patched = replaceViewportBlock(patched)
+        patched = replaceFileListBlock(patched)
         patched = replaceBlock(patched, ORIGINAL_RAW_JSON, PATCHED_RAW_JSON, "fileList JSON decode")
         patched = replaceOptionalBlock(patched, ORIGINAL_DIRECT_ROOT, PATCHED_DIRECT_ROOT)
         patched = replaceOptionalBlock(patched, ORIGINAL_TOKEN_CHECK, PATCHED_TOKEN_CHECK)
@@ -195,7 +203,59 @@ internal object LampacProviderCompatibilityPatches {
         patched = replaceOptionalBlock(patched, ORIGINAL_FILE_LIST_CATCH, PATCHED_FILE_LIST_CATCH)
         patched = replaceOptionalBlock(patched, ORIGINAL_BNSI_EMPTY, PATCHED_BNSI_EMPTY)
         patched = replaceOptionalBlock(patched, ORIGINAL_NO_HLS, PATCHED_NO_HLS)
-        return patched
+        return if (lineEnding == "\\n") patched else patched.replace("\\n", lineEnding)
+    }
+
+    private fun replaceViewportBlock(source: String): String =
+        replaceRequiredBlock(
+            source,
+            ORIGINAL_VIEWPORT,
+            PATCHED_VIEWPORT,
+            "viewporti parser",
+            Regex(
+                """(?m)^(?<indent>[ \\t]*)var\\s+vpMatch\\s*=[^;]*;\\s*if\\s*\\(\\s*!vpMatch\\.Success\\s*\\)\\s*(?:\\{\\s*return\\s+null\\s*;\\s*\\}|return\\s+null\\s*;)\\s*string\\s+viewporti\\s*=\\s*vpMatch\\.Groups\\[\\s*1\\s*]\\.Value\\s*;"""
+            )
+        )
+
+    private fun replaceFileListBlock(source: String): String =
+        replaceRequiredBlock(
+            source,
+            ORIGINAL_FILE_LIST,
+            PATCHED_FILE_LIST,
+            "fileList parser",
+            Regex(
+                """(?m)^(?<indent>[ \\t]*)var\\s+flMatch\\s*=[^;]*;\\s*if\\s*\\(\\s*!flMatch\\.Success\\s*\\)\\s*flMatch\\s*=[^;]*;\\s*if\\s*\\(\\s*!flMatch\\.Success\\s*\\)\\s*return\\s+null\\s*;"""
+            )
+        )
+
+    private fun replaceRequiredBlock(
+        source: String,
+        original: String,
+        patched: String,
+        label: String,
+        fallbackPattern: Regex
+    ): String {
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
+        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
+        require(!(originalCount > 0 && patchedCount > 0)) {
+            "Исходник Aladin содержит одновременно старый и исправленный блок: $label."
+        }
+        require(originalCount <= 1 && patchedCount <= 1) {
+            "В исходнике Aladin изменилось количество блоков: $label."
+        }
+        if (patchedCount == 1) return source
+        if (originalCount == 1) return source.replace(original, patched)
+
+        val matches = fallbackPattern.findAll(source).toList()
+        require(matches.size == 1) {
+            "Не найден единственный совместимый блок исходника Aladin: $label (найдено: ${matches.size})."
+        }
+        val match = matches.single()
+        val indent = match.groups["indent"]?.value.orEmpty()
+        val replacement = patched.lineSequence().joinToString("\\n") { line ->
+            if (line.isEmpty()) line else indent + line.trimStart()
+        }
+        return source.replaceRange(match.range, replacement)
     }
 
     private fun replaceBlock(source: String, original: String, patched: String, label: String): String {
