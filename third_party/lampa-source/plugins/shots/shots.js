@@ -21,7 +21,9 @@ function startPlugin() {
     // community Shots feed. Lampac's client bootstrap may set feed=true, so
     // use the native app's explicit friends feature policy as the stable guard.
     var featureFlags = window.lampa_settings && window.lampa_settings.disable_features;
-    if (featureFlags && (featureFlags.friends === true || featureFlags.shots === true)) {
+    var nativeTvClient = typeof navigator !== 'undefined' &&
+        /(?:^|\s)lampa_client(?:\s|$)/i.test(navigator.userAgent || '');
+    if (nativeTvClient || (featureFlags && (featureFlags.friends === true || featureFlags.shots === true))) {
         console.log('Lampa: community Shots module disabled by app policy');
         return;
     }
