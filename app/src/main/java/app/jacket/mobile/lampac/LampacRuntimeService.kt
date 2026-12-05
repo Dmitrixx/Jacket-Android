@@ -668,7 +668,7 @@ class LampacRuntimeService : Service() {
             "/tracks.js",
             "/sync.js",
             "/gst.js",
-            "/ts/gst/echo"
+            "/gst/tracks.js"
         ).forEach { endpoint ->
             LampacRuntimeState.appendLog(probeLoopbackEndpoint(endpoint))
         }
