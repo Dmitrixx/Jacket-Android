@@ -328,7 +328,7 @@ class LampacRuntimeService : Service() {
                 } else if (report.pidTorFilesAlreadyPatched > 0 || report.torrServerFilesAlreadyPatched > 0) {
                     LampacRuntimeState.appendLog("Торренты: увеличенные тайм-ауты уже установлены.")
                 }
-                if (report.settingsFileUpdated > 0) {
+                if (report.settingsFilesUpdated > 0) {
                     LampacRuntimeState.appendLog(
                         "TorrServer: read-ahead увеличен с 83% до 95%; размер кеша, preload и responsive mode сохранены."
                     )
