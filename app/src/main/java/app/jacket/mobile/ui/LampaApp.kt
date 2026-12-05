@@ -141,7 +141,9 @@ fun LampaApp(onExit: () -> Unit) {
     // preparing Debian/PRoot, before the main Lampa page had even started.
     LaunchedEffect(webReloadRequest, webBootStatus) {
         delay(45_000)
-        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true)) {
+        if (!latestWebBootStatus.value.contains("готова", ignoreCase = true) &&
+            !latestWebBootStatus.value.contains("задерживается", ignoreCase = true) &&
+            !latestWebBootStatus.value.contains("завершается", ignoreCase = true)) {
             // Startup diagnostics stay in the journal. A modal overlay must
             // never appear automatically on the TV and obscure the catalogue.
             webBootStatus = if (latestWebBootInterfaceRendered.value) {
