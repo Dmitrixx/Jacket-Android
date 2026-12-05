@@ -516,7 +516,9 @@ class LampacRuntimeService : Service() {
 
             // Validate the actual TorrServer feature endpoint, not only that the
             // Lampac proxy route exists. A standard binary returns 404 for GST.
-            val torrServerGstStatus = readLoopbackStatus("/ts/gst/echo")
+            val torrServerGstStatus = withContext(Dispatchers.IO) {
+                readLoopbackStatus("/ts/gst/echo")
+            }
             when (torrServerGstStatus) {
                 in 200..299 -> {
                     val marked = withContext(Dispatchers.IO) {
