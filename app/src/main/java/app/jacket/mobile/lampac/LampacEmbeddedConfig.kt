@@ -318,6 +318,25 @@ object LampacEmbeddedConfig {
     internal fun ensureProviderDefaults(config: JSONObject): Boolean {
         var changed = false
 
+        // PidTor must use the JacRed instance that is bundled in this same
+        // Lampac process. The upstream default points to the public jac.red
+        // service, which can be unreachable or out of sync with the local trackers.
+        // Keep an explicitly configured custom API endpoint untouched.
+        val pidTor = config.optJSONObject("PidTor") ?: JSONObject().also {
+            config.put("PidTor", it)
+            changed = true
+        }
+        val configuredRedApi = pidTor.optString("redapi").trim().trimEnd('/')
+        if (configuredRedApi.isBlank() ||
+            configuredRedApi.equals("http://jac.red", ignoreCase = true) ||
+            configuredRedApi.equals("https://jac.red", ignoreCase = true)
+        ) {
+            if (configuredRedApi != BASE_URL) {
+                pidTor.put("redapi", BASE_URL)
+                changed = true
+            }
+        }
+
         val filmix = config.optJSONObject("Filmix") ?: JSONObject().also {
             config.put("Filmix", it)
             changed = true
