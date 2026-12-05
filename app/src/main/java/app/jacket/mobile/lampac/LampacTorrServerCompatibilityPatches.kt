@@ -165,6 +165,15 @@ internal object LampacTorrServerCompatibilityPatches {
         if (!backup.isFile) return false
 
         val target = File(serverDirectory, "data/ts/settings.json")
+        if (target.isFile && runCatching {
+                target.readBytes().contentEquals(backup.readBytes())
+            }.getOrDefault(false)
+        ) {
+            if (!backup.delete()) {
+                throw IOException("Не удалось удалить резервную копию настроек TorrServer")
+            }
+            return false
+        }
         target.parentFile?.let { parent ->
             if (!parent.isDirectory && !parent.mkdirs()) {
                 throw IOException("Не удалось восстановить каталог настроек TorrServer")
