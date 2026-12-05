@@ -428,7 +428,8 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private fun replaceLinuxDownloadBlock(source: String): String {
-        val linuxRegionStart = source.indexOf("string uname")
+        val linuxRegionStart = source.indexOf("string uname").takeIf { it >= 0 }
+            ?: source.indexOf("uname -m")
         require(linuxRegionStart >= 0) {
             "Не найден участок выбора Linux-бинарника TorrServer"
         }
@@ -444,15 +445,14 @@ internal object LampacTorrServerCompatibilityPatches {
             "В исходнике TorrServer обнаружен частично исправленный блок загрузки Linux"
         }
 
-        // Patch stable Linux chmod/rm operations instead of assuming a particular
-        // if/else layout. Module repositories may rename local variables, change
-        // timeout values, add logging, or introduce braces around these commands.
+        // Repositories may rename the download result variable, change timeout
+        // values, or wrap commands in braces. Match shell operations by intent.
         val chmodPattern = Regex(
-            """(?m)^(?<indent>[ \t]*)Bash\.Comand\(\$"chmod \+x \{tspath\}"\);[ \t]*$"""
+            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*chmod[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
         )
         val chmodMatches = chmodPattern.findAll(linuxRegion).toList()
         require(chmodMatches.size == 1) {
-            "Не найден единственный Linux chmod TorrServer"
+            "Не найден единственный Linux chmod TorrServer (найдено: " + chmodMatches.size + ")"
         }
         val chmod = chmodMatches.single()
         val indent = chmod.groups["indent"]?.value.orEmpty()
@@ -464,11 +464,11 @@ internal object LampacTorrServerCompatibilityPatches {
         var updatedRegion = linuxRegion.replaceRange(chmod.range, successReplacement)
 
         val removePattern = Regex(
-            """(?m)^(?<indent>[ \t]*)Bash\.Comand\(\$"rm -f \{tspath\}"\);[ \t]*$"""
+            """(?m)^(?<indent>[ \t]*)[^\r\n]*Bash\.Comand[^\r\n]*rm[ \t]+-f[^\r\n]*tspath[^\r\n]*;[ \t]*$"""
         )
         val removeMatches = removePattern.findAll(updatedRegion).toList()
         require(removeMatches.size == 1) {
-            "Не найден единственный Linux cleanup TorrServer"
+            "Не найден единственный Linux cleanup TorrServer (найдено: " + removeMatches.size + ")"
         }
         val remove = removeMatches.single()
         val removeIndent = remove.groups["indent"]?.value.orEmpty()
@@ -482,10 +482,7 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
-        // Some patched blocks deliberately extend the original prefix (for
-        // example, install() now starts by validating the cached asset marker).
-        // Check for the full replacement first and count stale copies only
-        // outside it; otherwise an idempotent second pass sees a false conflict.
+        // Some patched blocks deliberately extend the original prefix.
         val patchedIndex = source.indexOf(patched)
         require(patchedIndex == source.lastIndexOf(patched)) {
             "В исходнике TorrServer несколько исправленных блоков: $label."
@@ -498,11 +495,21 @@ internal object LampacTorrServerCompatibilityPatches {
             return source
         }
 
-        val originalCount = source.windowed(original.length, step = 1).count { it == original }
-        require(originalCount == 1) {
-            "Не найден единственный ожидаемый блок TorrServer: $label (найдено: $originalCount)."
+        val exactCount = source.windowed(original.length, step = 1).count { it == original }
+        if (exactCount == 1) return source.replace(original, patched)
+        require(exactCount == 0) {
+            "В исходнике TorrServer несколько ожидаемых блоков: $label (найдено: $exactCount)."
         }
-        return source.replace(original, patched)
+
+        // Fall back to whitespace-insensitive matching for harmless formatting changes.
+        val tokens = original.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        val flexiblePattern = Regex(tokens.joinToString("""\s+""") { Regex.escape(it) })
+        val matches = flexiblePattern.findAll(source).toList()
+        require(matches.size == 1) {
+            "Не найден единственный ожидаемый блок TorrServer: $label (найдено: " + matches.size + ")."
+        }
+        val match = matches.single()
+        return source.replaceRange(match.range, patched)
     }
 
     private fun removeIncompatibleBinary(
