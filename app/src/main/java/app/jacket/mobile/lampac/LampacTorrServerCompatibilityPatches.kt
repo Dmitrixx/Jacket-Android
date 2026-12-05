@@ -140,10 +140,11 @@ internal object LampacTorrServerCompatibilityPatches {
 
     /**
      * Old app builds may have cached a standard TorrServer binary before the
-     * GStreamer build was selected. A standard binary responds to /gst/echo
-     * with 404, so remove that one executable once per release/ABI until a
-     * successful GST health check writes the validation marker. settings.json
-     * and the torrent cache are never touched.
+     * GStreamer build was selected. Remove unmarked binaries once per
+     * release/ABI so the preferred GST asset can be downloaded. Keep a
+     * same-release standard binary when its explicit asset marker shows that
+     * it was deliberately installed as the fallback after a GST download failure.
+     * settings.json and the torrent cache are never touched.
      */
     fun invalidateUnvalidatedGStreamerBinary(
         serverDirectory: File,
