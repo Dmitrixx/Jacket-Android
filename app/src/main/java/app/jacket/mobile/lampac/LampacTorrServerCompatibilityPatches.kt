@@ -529,10 +529,12 @@ internal object LampacTorrServerCompatibilityPatches {
             """(?m)^(?<indent>[ \t]*)(?:bool|var)\s+(?<result>\w+)\s*=\s*await\s+Http\.DownloadFile\(downloadUrl,\s*tspath,[^\r\n]*\);[ \t]*$"""
         )
         val downloadMatches = downloadPattern.findAll(updatedRegion).toList()
-        require(downloadMatches.size == 1) {
-            "Не найден единственный вызов загрузки Linux TorrServer (найдено: " + downloadMatches.size + ")"
-        }
-        val download = downloadMatches.single()
+        // The shared install method contains both Windows and Linux downloads.
+        // The Linux download is the closest call immediately preceding chmod.
+        val download = downloadMatches
+            .filter { it.range.last < chmod.range.first }
+            .maxByOrNull { it.range.last }
+            ?: throw IOException("Не найден вызов загрузки Linux TorrServer перед chmod")
         val downloadIndent = download.groups["indent"]?.value.orEmpty()
         val resultVariable = download.groups["result"]?.value
             ?: throw IOException("Не удалось определить переменную результата загрузки TorrServer")
