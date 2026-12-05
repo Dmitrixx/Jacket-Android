@@ -208,7 +208,7 @@ class LampacRuntimeService : Service() {
         }
     }
 
-    private suspend fun startInstalledServer(aladinPatchRestartAttempt: Int = 0, rollbackAttempt: Boolean = false) {
+    private suspend fun startInstalledServer(compatibilityRestartAttempt: Int = 0, rollbackAttempt: Boolean = false) {
         val installer = LampacRuntimeInstaller(applicationContext)
         if (!installer.isInstalled()) {
             LampacRuntimeState.update(
@@ -493,20 +493,49 @@ class LampacRuntimeService : Service() {
             // Re-apply after the first ready signal; if it changed the source, restart
             // once so Lampac compiles the patched source (DynamicModule is off in the
             // Android profile, so a file change alone cannot trigger hot recompilation).
+            val moduleDirectory = File(host.debianRootfsDir, "opt/lampac")
             val postStartupPatch = withContext(Dispatchers.IO) {
-                LampacProviderCompatibilityPatches.apply(File(host.debianRootfsDir, "opt/lampac"))
+                LampacProviderCompatibilityPatches.apply(moduleDirectory)
             }
             postStartupPatch.patchErrors.take(3).forEach { error ->
                 LampacRuntimeState.appendLog(
                     "Aladin: после обновления модулей патч совместимости не применён ($error)."
                 )
             }
-            if (postStartupPatch.updatedFiles > 0) {
+
+            // ModuleRepository.UpdateModules also replaces TorrServer/ModInit.cs.
+            // Re-apply the ABI + release-marker patch after repository sync. The
+            // marker makes the module discard a cached non-GStreamer binary when
+            // its configured release/asset changes (e.g. MatriX.152 ARM64 GST).
+            val postStartupTorrServerPatch = withContext(Dispatchers.IO) {
+                val architecture = LampacProotBootstrap.runtimeArchitecture()
+                    ?: throw IOException("Не удалось определить ABI PRoot для TorrServer")
+                LampacTorrServerCompatibilityPatches.apply(moduleDirectory, architecture)
+            }
+            if (postStartupTorrServerPatch.unrecognizedFiles > 0) {
                 LampacRuntimeState.appendLog(
-                    "Aladin: исходник обновлён репозиторием модулей; перезапускаем Lampac для компиляции исправления."
+                    "TorrServer: после обновления модулей исходник не распознан; " +
+                        "маркер версии/GStreamer не применён."
                 )
-                if (aladinPatchRestartAttempt >= 1) {
-                    throw IOException("Исходник Aladin повторно заменён во время запуска; исправление не удалось закрепить.")
+            }
+
+            val aladinSourceChanged = postStartupPatch.updatedFiles > 0
+            val torrServerSourceChanged = postStartupTorrServerPatch.updatedFiles > 0
+            if (aladinSourceChanged || torrServerSourceChanged) {
+                if (aladinSourceChanged) {
+                    LampacRuntimeState.appendLog(
+                        "Aladin: исходник обновлён репозиторием; применяем исправление после компиляции."
+                    )
+                }
+                if (torrServerSourceChanged) {
+                    LampacRuntimeState.appendLog(
+                        "TorrServer: исходник обновлён репозиторием; применяем выбор ABI и маркер GStreamer."
+                    )
+                }
+                if (compatibilityRestartAttempt >= 1) {
+                    throw IOException(
+                        "После синхронизации модулей исходники Aladin/TorrServer повторно потребовали исправления."
+                    )
                 }
 
                 isStopping.set(true)
@@ -515,7 +544,7 @@ class LampacRuntimeService : Service() {
                 monitorJob = null
                 serverSession = null
                 isStopping.set(false)
-                startInstalledServer(aladinPatchRestartAttempt + 1, rollbackAttempt)
+                startInstalledServer(compatibilityRestartAttempt + 1, rollbackAttempt)
                 return
             }
 
@@ -548,7 +577,7 @@ class LampacRuntimeService : Service() {
                         "Новая версия Lampac не запустилась. Восстановлена предыдущая версия."
                     )
                     isStopping.set(false)
-                    startInstalledServer(aladinPatchRestartAttempt, rollbackAttempt = true)
+                    startInstalledServer(compatibilityRestartAttempt, rollbackAttempt = true)
                     return
                 }
                 rollback.exceptionOrNull()?.let {
