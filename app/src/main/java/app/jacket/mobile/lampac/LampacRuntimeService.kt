@@ -337,7 +337,7 @@ class LampacRuntimeService : Service() {
                 }
             }.onFailure { error ->
                 LampacRuntimeState.appendLog(
-                    "Торренты: исправление тайм-аутов не применено (\${error.javaClass.simpleName})."
+                    "Торренты: исправление тайм-аутов не применено (${error.javaClass.simpleName})."
                 )
             }
 
