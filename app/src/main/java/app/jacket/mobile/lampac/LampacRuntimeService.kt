@@ -595,6 +595,9 @@ class LampacRuntimeService : Service() {
                         "маркер версии/GStreamer не применён."
                 )
             }
+            postStartupTorrServerPatch.patchErrors.take(3).forEach { error ->
+                LampacRuntimeState.appendLog("TorrServer: после обновления модулей: $error")
+            }
 
             val aladinSourceChanged = postStartupPatch.updatedFiles > 0
             val torrServerSourceChanged = postStartupTorrServerPatch.updatedFiles > 0
