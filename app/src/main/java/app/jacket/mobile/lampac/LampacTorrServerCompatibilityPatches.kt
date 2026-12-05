@@ -392,6 +392,13 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private fun replaceArchitectureDetection(source: String): String {
+        val patchedCount = source.windowed(PATCHED_ARCH_DETECTION.length, step = 1)
+            .count { it == PATCHED_ARCH_DETECTION }
+        require(patchedCount <= 1) {
+            "В исходнике TorrServer несколько исправленных блоков выбора архитектуры"
+        }
+        if (patchedCount == 1) return source
+
         val exactCount = source.windowed(ORIGINAL_ARCH_DETECTION.length, step = 1)
             .count { it == ORIGINAL_ARCH_DETECTION }
         if (exactCount == 1) {
