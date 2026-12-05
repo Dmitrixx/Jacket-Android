@@ -157,7 +157,7 @@ internal object LampacProviderCompatibilityPatches {
                 val original = controller.readText(Charsets.UTF_8)
                 val result = patchAladinControllerSourceDetailed(original)
                 result.errors.forEach { error ->
-                    patchErrors += "${controller.parentFile?.name ?: "Aladin"}: $error"
+                    patchErrors += "${controller.relativeTo(serverDirectory).invariantSeparatorsPath}: $error"
                 }
                 if (result.content == original) {
                     if (result.errors.isEmpty()) alreadyPatched += 1
@@ -265,7 +265,7 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_VIEWPORT,
             "viewporti parser",
             Regex(
-                """(?ms)^(?<indent>[ \t]*)var\s+vpMatch\s*=.*?viewporti.*?if\s*\(\s*!vpMatch\.Success\s*\)\s*(?:\{[\s\S]*?return\s+null\s*;[\s\S]*?\}|return\s+null\s*;)\s*string\s+viewporti\s*=\s*vpMatch\.Groups\[\s*1\s*]\.Value\s*;"""
+                """(?ms)^(?<indent>[ \t]*)var\s+(?<matchName>\w+)\s*=\s*(?:System\.Text\.RegularExpressions\.)?Regex\.Match\s*\(\s*html\s*,[\s\S]*?viewporti[\s\S]*?;\s*(?:if\s*\(\s*!\k<matchName>\.Success\s*\)\s*(?:\{[\s\S]*?return\s+null\s*;[\s\S]*?\}|return\s+null\s*;)\s*)?string\s+viewporti\s*=\s*\k<matchName>\.Groups\[\s*1\s*]\.Value\s*;"""
             )
         )
 
@@ -276,39 +276,9 @@ internal object LampacProviderCompatibilityPatches {
             PATCHED_FILE_LIST,
             "fileList parser",
             Regex(
-                """(?ms)^(?<indent>[ \t]*)var\s+flMatch\s*=.*?fileList.*?if\s*\(\s*!flMatch\.Success\s*\)\s*(?:\{[\s\S]*?return\s+null\s*;[\s\S]*?\}|return\s+null\s*;)"""
+                """(?ms)^(?<indent>[ \t]*)var\s+(?<matchName>\w+)\s*=.*?fileList.*?if\s*\(\s*!\k<matchName>\.Success\s*\)\s*(?:\{[\s\S]*?return\s+null\s*;[\s\S]*?\}|return\s+null\s*;)"""
             )
         )
-
-    private fun replaceRequiredBlock(
-        source: String,
-        original: String,
-        patched: String,
-        label: String,
-        fallbackPattern: Regex
-    ): String {
-        val originalCount = source.windowed(original.length, step = 1).count { it == original }
-        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
-        require(!(originalCount > 0 && patchedCount > 0)) {
-            "Исходник Aladin содержит одновременно старый и исправленный блок: $label."
-        }
-        require(originalCount <= 1 && patchedCount <= 1) {
-            "В исходнике Aladin изменилось количество блоков: $label."
-        }
-        if (patchedCount == 1) return source
-        if (originalCount == 1) return source.replace(original, patched)
-
-        val matches = fallbackPattern.findAll(source).toList()
-        require(matches.size == 1) {
-            "Не найден единственный совместимый блок исходника Aladin: $label (найдено: ${matches.size})."
-        }
-        val match = matches.single()
-        val indent = match.groups["indent"]?.value.orEmpty()
-        val replacement = patched.lineSequence().joinToString("\n") { line ->
-            if (line.isEmpty()) line else indent + line.trimStart()
-        }
-        return source.replaceRange(match.range, replacement)
-    }
 
     private fun replaceBlock(source: String, original: String, patched: String, label: String): String {
         val originalCount = source.windowed(original.length, step = 1).count { it == original }
