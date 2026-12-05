@@ -155,17 +155,19 @@ internal object LampacProviderCompatibilityPatches {
         controllers.forEach { controller ->
             try {
                 val original = controller.readText(Charsets.UTF_8)
-                val patched = patchAladinControllerSource(original)
-                if (patched == original) {
-                    alreadyPatched += 1
+                val result = patchAladinControllerSourceDetailed(original)
+                result.errors.forEach { error ->
+                    patchErrors += "${controller.parentFile?.name ?: "Aladin"}: $error"
+                }
+                if (result.content == original) {
+                    if (result.errors.isEmpty()) alreadyPatched += 1
                 } else {
-                    writeAtomically(controller, patched)
+                    writeAtomically(controller, result.content)
                     updated += 1
                 }
             } catch (error: Exception) {
-                // A newer upstream Aladin source must never prevent the entire
-                // Lampac server from starting. Record the incompatibility and
-                // continue; the stock provider remains available for diagnosis.
+                // File access failures must never prevent the entire Lampac
+                // server from starting.
                 val reason = error.message
                     ?.replace(Regex("\\s+"), " ")
                     ?.take(240)
@@ -183,27 +185,77 @@ internal object LampacProviderCompatibilityPatches {
     }
 
     internal fun patchAladinControllerSource(source: String): String {
+        val result = patchAladinControllerSourceDetailed(source)
+        require(result.errors.isEmpty()) {
+            result.errors.joinToString("; ")
+        }
+        return result.content
+    }
+
+    private data class SourcePatchResult(
+        val content: String,
+        val errors: List<String>
+    )
+
+    private fun patchAladinControllerSourceDetailed(source: String): SourcePatchResult {
         // ModuleRepository extracts ZIP archives supplied by external module
         // repositories. Preserve their original line-ending style, but normalize
         // before matching so CRLF source does not look like an upstream code change.
         val lineEnding = when {
-            "\r\n" in source -> "\r\n"
-            '\r' in source -> "\r"
-            else -> "\n"
+            "\\r\\n" in source -> "\\r\\n"
+            '\\r' in source -> "\\r"
+            else -> "\\n"
         }
-        var patched = source.replace("\r\n", "\n").replace('\r', '\n')
-        patched = replaceBlock(patched, ORIGINAL_CALL, PATCHED_CALL, "HostStreamProxy")
-        patched = replaceViewportBlock(patched)
-        patched = replaceFileListBlock(patched)
-        patched = replaceBlock(patched, ORIGINAL_RAW_JSON, PATCHED_RAW_JSON, "fileList JSON decode")
-        patched = replaceOptionalBlock(patched, ORIGINAL_DIRECT_ROOT, PATCHED_DIRECT_ROOT)
-        patched = replaceOptionalBlock(patched, ORIGINAL_TOKEN_CHECK, PATCHED_TOKEN_CHECK)
-        patched = replaceOptionalBlock(patched, ORIGINAL_HTML_CHECK, PATCHED_HTML_CHECK)
-        patched = replaceOptionalBlock(patched, ORIGINAL_ACT_ID_CHECK, PATCHED_ACT_ID_CHECK)
-        patched = replaceOptionalBlock(patched, ORIGINAL_FILE_LIST_CATCH, PATCHED_FILE_LIST_CATCH)
-        patched = replaceOptionalBlock(patched, ORIGINAL_BNSI_EMPTY, PATCHED_BNSI_EMPTY)
-        patched = replaceOptionalBlock(patched, ORIGINAL_NO_HLS, PATCHED_NO_HLS)
-        return if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
+        var patched = source.replace("\\r\\n", "\\n").replace('\\r', '\\n')
+        val errors = mutableListOf<String>()
+
+        fun attempt(label: String, action: (String) -> String) {
+            try {
+                patched = action(patched)
+            } catch (error: Exception) {
+                val reason = error.message
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.take(200)
+                    ?: error.javaClass.simpleName
+                errors += "$label: $reason"
+            }
+        }
+
+        // Apply each compatibility fix independently. A formatting change in one
+        // parser must not prevent the compact stream-proxy fix or the other parser
+        // from being applied to the same module source.
+        attempt("HostStreamProxy") {
+            replaceBlock(it, ORIGINAL_CALL, PATCHED_CALL, "HostStreamProxy")
+        }
+        attempt("viewporti parser") { replaceViewportBlock(it) }
+        attempt("fileList parser") { replaceFileListBlock(it) }
+        attempt("fileList JSON decode") {
+            replaceBlock(it, ORIGINAL_RAW_JSON, PATCHED_RAW_JSON, "fileList JSON decode")
+        }
+        attempt("direct API diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_DIRECT_ROOT, PATCHED_DIRECT_ROOT)
+        }
+        attempt("BNSI token diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_TOKEN_CHECK, PATCHED_TOKEN_CHECK)
+        }
+        attempt("BNSI page diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_HTML_CHECK, PATCHED_HTML_CHECK)
+        }
+        attempt("BNSI file id diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_ACT_ID_CHECK, PATCHED_ACT_ID_CHECK)
+        }
+        attempt("BNSI JSON diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_FILE_LIST_CATCH, PATCHED_FILE_LIST_CATCH)
+        }
+        attempt("BNSI HLS diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_BNSI_EMPTY, PATCHED_BNSI_EMPTY)
+        }
+        attempt("Aladin final HLS diagnostics") {
+            replaceOptionalBlock(it, ORIGINAL_NO_HLS, PATCHED_NO_HLS)
+        }
+
+        val restored = if (lineEnding == "\\n") patched else patched.replace("\\n", lineEnding)
+        return SourcePatchResult(restored, errors)
     }
 
     private fun replaceViewportBlock(source: String): String =
