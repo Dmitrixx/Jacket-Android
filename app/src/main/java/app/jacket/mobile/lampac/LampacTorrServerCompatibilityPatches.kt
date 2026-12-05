@@ -139,7 +139,8 @@ internal object LampacTorrServerCompatibilityPatches {
         // the executable is absent, which happens during this one-time migration.
         val settings = File(dataDirectory, "settings.json")
         val settingsBackup = File(serverDirectory, GST_SETTINGS_BACKUP)
-        if (settings.isFile && !settingsBackup.exists()) {
+        val createdSettingsBackup = settings.isFile && !settingsBackup.exists()
+        if (createdSettingsBackup) {
             settingsBackup.parentFile?.let { parent ->
                 if (!parent.isDirectory && !parent.mkdirs()) {
                     throw IOException("Не удалось подготовить резервную копию настроек TorrServer")
@@ -149,7 +150,7 @@ internal object LampacTorrServerCompatibilityPatches {
         }
 
         if (!binary.delete()) {
-            settingsBackup.delete()
+            if (createdSettingsBackup) settingsBackup.delete()
             throw IOException("Не удалось удалить старый TorrServer без подтверждённого GStreamer")
         }
         return true
