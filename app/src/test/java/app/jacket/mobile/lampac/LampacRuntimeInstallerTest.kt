@@ -172,6 +172,41 @@ class LampacRuntimeInstallerTest {
     }
 
     @Test
+    fun copiesPlaywrightDriverIntoReferencesDirectoryUsedByTheAssembly() {
+        val lampac = java.nio.file.Files.createTempDirectory("lampa-playwright-layout").toFile()
+        try {
+            val rootPackage = File(lampac, ".playwright/package")
+            assertTrue(rootPackage.mkdirs())
+            File(rootPackage, "index.js").writeText("// index")
+            File(rootPackage, "cli.js").writeText("// cli")
+
+            assertTrue(ensureLampacPlaywrightReferencesPackage(lampac))
+
+            val referencePackage = File(lampac, "runtimes/references/.playwright/package")
+            assertTrue(File(referencePackage, "index.js").isFile)
+            assertTrue(File(referencePackage, "cli.js").isFile)
+        } finally {
+            lampac.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun acceptsAlreadyInstalledPlaywrightDriverBesideReferencesAssembly() {
+        val lampac = java.nio.file.Files.createTempDirectory("lampa-playwright-existing-layout").toFile()
+        try {
+            val referencePackage = File(lampac, "runtimes/references/.playwright/package")
+            assertTrue(referencePackage.mkdirs())
+            File(referencePackage, "index.js").writeText("// index")
+            File(referencePackage, "cli.js").writeText("// cli")
+
+            assertTrue(ensureLampacPlaywrightReferencesPackage(lampac))
+            assertFalse(File(lampac, ".playwright").exists())
+        } finally {
+            lampac.deleteRecursively()
+        }
+    }
+
+    @Test
     fun archivePathStripsOnlyTheCoreApplicationDirectory() {
         assertTrue(lampacArchiveRelativePath("lampac/Core.dll", "lampac/") == "Core.dll")
         assertTrue(
