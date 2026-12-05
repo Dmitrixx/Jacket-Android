@@ -124,7 +124,9 @@ fun LampaApp(onExit: () -> Unit) {
             }
             loadStartedAt >= 0 && runtime.logs.drop(loadStartedAt + 1).any { line ->
                 line.contains("LoadingProgress status: Render app") ||
-                    line.contains("LoadingProgress status: Send app ready")
+                    line.contains("LoadingProgress status: Send app ready") ||
+                    (line.contains("Lampa JS boot snapshot:") &&
+                        (line.contains("\\\"appready\\\":true") || line.contains("\"appready\":true")))
             }
         }
     )
