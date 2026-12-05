@@ -207,6 +207,65 @@ class LampacTorrServerCompatibilityPatchesTest {
     }
 
     @Test
+    fun restoresUserSettingsIfUpstreamOverwritesThemDuringBinaryDownload() {
+        val server = Files.createTempDirectory("lampac-torrserver-settings-backup").toFile()
+        try {
+            val init = File(server, "init.conf")
+            init.writeText("""{"TorrServer":{"releases":"MatriX.152"}}""", Charsets.UTF_8)
+            val settings = File(server, "data/ts/settings.json")
+            assertTrue(settings.parentFile!!.mkdirs())
+            val userSettings = """{"BitTorr":{"ReaderReadAHead":91,"CacheSize":12345},"custom":"keep"}"""
+            settings.writeText(userSettings, Charsets.UTF_8)
+
+            val binary = File(settings.parentFile, "TorrServer-linux")
+            binary.writeBytes(byteArrayOf(1, 2, 3))
+
+            assertTrue(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertFalse(binary.exists())
+
+            // Simulate the old upstream ModInit copy with overwrite=true.
+            settings.writeText("""{"BitTorr":{"ReaderReadAHead":83}}""", Charsets.UTF_8)
+
+            assertTrue(LampacTorrServerCompatibilityPatches.restoreSettingsAfterBinaryMigration(server))
+            assertEquals(userSettings, settings.readText(Charsets.UTF_8))
+            assertFalse(LampacTorrServerCompatibilityPatches.restoreSettingsAfterBinaryMigration(server))
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun removesRedundantSettingsBackupWithoutRestartWhenOriginalSettingsStayedIntact() {
+        val server = Files.createTempDirectory("lampac-torrserver-settings-unchanged").toFile()
+        try {
+            val init = File(server, "init.conf")
+            init.writeText("""{"TorrServer":{"releases":"MatriX.152"}}""", Charsets.UTF_8)
+            val settings = File(server, "data/ts/settings.json")
+            assertTrue(settings.parentFile!!.mkdirs())
+            settings.writeText("""{"BitTorr":{"ReaderReadAHead":95}}""", Charsets.UTF_8)
+
+            val binary = File(settings.parentFile, "TorrServer-linux")
+            binary.writeBytes(byteArrayOf(1, 2, 3))
+
+            assertTrue(
+                LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                    server,
+                    LampacRuntimeArchitecture.ARM64
+                )
+            )
+            assertFalse(LampacTorrServerCompatibilityPatches.restoreSettingsAfterBinaryMigration(server))
+            assertEquals("""{"BitTorr":{"ReaderReadAHead":95}}""", settings.readText(Charsets.UTF_8))
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
     fun doesNotRequireGStreamerForArm32OrLegacyRelease() {
         val server = Files.createTempDirectory("lampac-torrserver-legacy").toFile()
         try {
