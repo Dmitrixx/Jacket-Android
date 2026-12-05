@@ -1,6 +1,7 @@
 package app.jacket.mobile.lampac
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -12,29 +13,54 @@ class LampacProviderCompatibilityPatchesTest {
     private val newCall =
         "HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true, forceMd5: true)"
 
-    @Test
-    fun changesAladinToCompactServerStoredProxyKeys() {
-        val source = """
-            namespace Aladin;
-            class AladinController {
-                void Build() {
-                    streams.Add(new StreamQualityDto($oldCall, "1080p"));
-                }
-            }
-        """.trimIndent()
+    private val oldViewport = """        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
+        if (!vpMatch.Success)
+            return null;
+        string viewporti = vpMatch.Groups[1].Value;"""
 
-        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(source)
+    private val oldFileList = """        var flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\('([^']+)'\);");
+        if (!flMatch.Success)
+            flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\(""([^""]+)""\);");
+        if (!flMatch.Success)
+            return null;"""
+
+    private val oldRawJson = """            string rawJson = flMatch.Groups[1].Value;"""
+
+    private fun source(call: String): String = listOf(
+        "namespace Aladin;",
+        "class AladinController {",
+        oldViewport,
+        oldFileList,
+        "        try",
+        "        {",
+        oldRawJson,
+        "        }",
+        "        void Build() { $call; }",
+        "    }",
+        "}"
+    ).joinToString("\n")
+
+    @Test
+    fun changesAladinToCompactProxyKeysAndFlexiblePlayerMarkupParsing() {
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
 
         assertTrue(patched.contains(newCall))
-        assertTrue(!patched.contains(oldCall))
+        assertFalse(patched.contains(oldCall))
+        assertTrue(patched.contains("RegexOptions.IgnoreCase"))
+        assertTrue(patched.contains("WebUtility.HtmlDecode"))
+        assertTrue(patched.contains("(?<json>"))
+        assertTrue(patched.contains("Groups[\"json\"]"))
+        assertTrue(patched.contains("Regex.Unescape"))
+        assertFalse(patched.contains("name=[""']viewporti"))
+        assertFalse(patched.contains("fileList\\s*=\\s*JSON\\.parse\\('"))
     }
 
     @Test
     fun patchIsIdempotent() {
-        val source = "namespace Aladin; $newCall;"
+        val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
-            source,
-            LampacProviderCompatibilityPatches.patchAladinControllerSource(source)
+            once,
+            LampacProviderCompatibilityPatches.patchAladinControllerSource(once)
         )
     }
 
@@ -44,16 +70,14 @@ class LampacProviderCompatibilityPatchesTest {
         try {
             val controller = File(server, "module/OnlineRUS/Aladin/Controller.cs")
             assertTrue(controller.parentFile!!.mkdirs())
-            controller.writeText(
-                "namespace Aladin; class C { void M() { $oldCall; } }",
-                Charsets.UTF_8
-            )
+            controller.writeText(source(oldCall), Charsets.UTF_8)
 
             val first = LampacProviderCompatibilityPatches.apply(server)
             assertEquals(1, first.filesFound)
             assertEquals(1, first.updatedFiles)
             assertEquals(0, first.alreadyPatchedFiles)
             assertTrue(controller.readText().contains(newCall))
+            assertTrue(controller.readText().contains("Groups[\"json\"]"))
 
             val second = LampacProviderCompatibilityPatches.apply(server)
             assertEquals(1, second.filesFound)
