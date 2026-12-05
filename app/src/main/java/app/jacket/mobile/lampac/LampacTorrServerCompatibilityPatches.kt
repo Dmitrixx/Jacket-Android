@@ -313,7 +313,7 @@ internal object LampacTorrServerCompatibilityPatches {
                     ?.take(240)
                     ?: patchResult.exceptionOrNull()?.javaClass?.simpleName
                     ?: "неизвестная ошибка"
-                patchErrors += "${sourceFile.parentFile?.name ?: "TorrServer"}: $reason"
+                patchErrors += "${sourceFile.relativeTo(serverDirectory).invariantSeparatorsPath}: $reason"
                 return@forEach
             }
 
@@ -351,12 +351,7 @@ internal object LampacTorrServerCompatibilityPatches {
             else -> "\n"
         }
         var patched = source.replace("\r\n", "\n").replace('\r', '\n')
-        patched = replaceRequired(
-            patched,
-            ORIGINAL_ARCH_DETECTION,
-            PATCHED_ARCH_DETECTION,
-            "выбор архитектуры"
-        )
+        patched = replaceArchitectureDetection(patched)
         patched = replaceRequired(
             patched,
             ORIGINAL_SETTINGS_COPY,
@@ -394,6 +389,40 @@ internal object LampacTorrServerCompatibilityPatches {
             "код завершения TorrServer"
         )
         return if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
+    }
+
+    private fun replaceArchitectureDetection(source: String): String {
+        val exactCount = source.windowed(ORIGINAL_ARCH_DETECTION.length, step = 1)
+            .count { it == ORIGINAL_ARCH_DETECTION }
+        if (exactCount == 1) {
+            return replaceRequired(
+                source,
+                ORIGINAL_ARCH_DETECTION,
+                PATCHED_ARCH_DETECTION,
+                "выбор архитектуры"
+            )
+        }
+        if (exactCount > 1) {
+            throw IOException("В исходнике TorrServer несколько блоков выбора архитектуры")
+        }
+
+        // Community module repositories sometimes reformat the long uname
+        // ternary or change the local variable name. Replace only the single
+        // assignment that derives the architecture from uname; preserve its
+        // indentation and keep the rest of ModInit.cs untouched.
+        val pattern = Regex(
+            """(?m)^(?<indent>[ \t]*)string\s+arch\s*=\s*[^;\r\n]*uname[^;\r\n]*;"""
+        )
+        val matches = pattern.findAll(source).toList()
+        require(matches.size == 1) {
+            "Не найден единственный блок выбора архитектуры TorrServer"
+        }
+        val match = matches.single()
+        val indent = match.groups["indent"]?.value.orEmpty()
+        val replacement = PATCHED_ARCH_DETECTION.lineSequence().joinToString("\n") { line ->
+            if (line.isEmpty()) line else indent + line.trimStart()
+        }
+        return source.replaceRange(match.range, replacement)
     }
 
     private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
