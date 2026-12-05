@@ -564,6 +564,47 @@ internal object LampacTorrServerCompatibilityPatches {
             "\n" + fallbackLines
         )
 
+        // The upstream source uses single-line if/else bodies. We insert
+        // marker/log statements into both branches, so braces are mandatory
+        // or the generated ModInit.cs fails with CS8641 at the 'else'.
+        val patchedChmod = chmodPattern.findAll(updatedRegion).single()
+        val patchedRemove = removePattern.findAll(updatedRegion).single()
+        val conditionPattern = Regex("""(?m)^(?<indent>[ \\t]*)if\\s*\\(\\s*\\w+\\s*\\)\\s*$""")
+        val condition = conditionPattern.findAll(updatedRegion.substring(0, patchedChmod.range.first)).lastOrNull()
+            ?: throw IOException("Не найден if-блок загрузки TorrServer перед chmod")
+        val elsePattern = Regex("""(?m)^(?<indent>[ \\t]*)else\\s*$""")
+        val elseLine = elsePattern.findAll(updatedRegion)
+            .lastOrNull { it.range.first > patchedChmod.range.last && it.range.first < patchedRemove.range.first }
+            ?: throw IOException("Не найден else-блок загрузки TorrServer после chmod")
+
+        fun lineAfter(index: Int, label: String): Int {
+            val newline = updatedRegion.indexOf('\\n', index)
+            if (newline < 0) throw IOException("Не найден конец строки: $label")
+            return newline + 1
+        }
+
+        fun hasOpeningBrace(after: Int): Boolean =
+            updatedRegion.substring(after).trimStart().startsWith("{")
+
+        val conditionLineAfter = lineAfter(condition.range.last, "if")
+        val elseLineAfter = lineAfter(elseLine.range.last, "else")
+        val removeLineAfter = lineAfter(patchedRemove.range.last, "rm")
+        val conditionIndent = condition.groups["indent"]?.value.orEmpty()
+        val elseIndent = elseLine.groups["indent"]?.value.orEmpty()
+        val insertions = mutableListOf<Pair<Int, String>>()
+
+        if (!hasOpeningBrace(conditionLineAfter)) {
+            insertions += conditionLineAfter to (conditionIndent + "{\\n")
+            insertions += elseLine.range.first to (conditionIndent + "}\\n")
+        }
+        if (!hasOpeningBrace(elseLineAfter)) {
+            insertions += elseLineAfter to (elseIndent + "{\\n")
+            insertions += removeLineAfter to (elseIndent + "}\\n")
+        }
+        insertions.sortedByDescending { it.first }.forEach { (position, text) ->
+            updatedRegion = updatedRegion.substring(0, position) + text + updatedRegion.substring(position)
+        }
+
         return source.substring(0, linuxRegionStart) + updatedRegion
     }
 
