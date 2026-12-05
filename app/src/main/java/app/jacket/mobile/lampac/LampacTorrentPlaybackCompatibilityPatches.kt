@@ -156,8 +156,8 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         label: String,
         expectedCount: Int
     ): String {
-        val originalCount = source.windowed(original.length).count { it == original }
-        val patchedCount = source.windowed(patched.length).count { it == patched }
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
+        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
 
         require(!(originalCount > 0 && patchedCount > 0)) {
             "Исходник содержит старый и новый вариант одновременно: $label."
