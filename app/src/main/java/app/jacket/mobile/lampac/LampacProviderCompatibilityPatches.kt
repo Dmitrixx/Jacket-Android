@@ -6,20 +6,63 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * Small compatibility patch for the dynamic Aladin module bundled with Lampac 1.90.2.
+ * Compatibility fixes for the dynamically compiled Aladin module bundled with Lampac.
  *
- * Aladin can attach a large Accepts-Controls value to every HLS request. Serializing
- * those headers into the public /proxy URL can exceed Kestrel's request-line limit.
- * forceMd5 stores the header set server-side and keeps the player URL short.
- *
- * The provider is marked dynamic in its manifest, so Lampac recompiles this source
- * folder at the next server start after the source file is changed.
+ * Aladin's HLS links can contain long Accepts-Controls values; forceMd5 keeps
+ * those values server-side. The upstream player markup also changes attribute
+ * order and JS string quoting, so its viewporti/fileList extraction must be
+ * tolerant of both supported HTML/JS forms.
  */
 internal object LampacProviderCompatibilityPatches {
     private const val ORIGINAL_CALL =
         "HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true)"
     private const val PATCHED_CALL =
         "HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true, forceMd5: true)"
+
+    private const val ORIGINAL_VIEWPORT = """        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
+        if (!vpMatch.Success)
+            return null;
+        string viewporti = vpMatch.Groups[1].Value;"""
+
+    private const val PATCHED_VIEWPORT = """        string viewporti = null;
+        foreach (System.Text.RegularExpressions.Match metaTag in System.Text.RegularExpressions.Regex.Matches(
+            html,
+            @"<meta\b[^>]*>",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                System.Text.RegularExpressions.RegexOptions.Singleline))
+        {
+            string metaText = metaTag.Value;
+            var metaName = System.Text.RegularExpressions.Regex.Match(
+                metaText, @"\bname\s*=\s*[""']viewporti[""']",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var metaContent = System.Text.RegularExpressions.Regex.Match(
+                metaText, @"\bcontent\s*=\s*[""']([^""']+)[""']",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (metaName.Success && metaContent.Success)
+            {
+                viewporti = System.Net.WebUtility.HtmlDecode(metaContent.Groups[1].Value);
+                break;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(viewporti))
+            return null;"""
+
+    private const val ORIGINAL_FILE_LIST = """        var flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\('([^']+)'\);");
+        if (!flMatch.Success)
+            flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\(""([^""]+)""\);");
+        if (!flMatch.Success)
+            return null;"""
+
+    private const val PATCHED_FILE_LIST = """        var flMatch = System.Text.RegularExpressions.Regex.Match(
+            html,
+            @"(?:window\.)?fileList\s*=\s*JSON\.parse\(\s*(?<quote>['""])(?<json>(?:\\.|(?!\k<quote>).)*)\k<quote>\s*\)\s*;?",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (!flMatch.Success)
+            return null;"""
+
+    private const val ORIGINAL_RAW_JSON = """            string rawJson = flMatch.Groups[1].Value;"""
+    private const val PATCHED_RAW_JSON =
+        """            string rawJson = System.Text.RegularExpressions.Regex.Unescape(flMatch.Groups["json"].Value);"""
 
     data class Report(
         val filesFound: Int,
@@ -66,23 +109,30 @@ internal object LampacProviderCompatibilityPatches {
     }
 
     internal fun patchAladinControllerSource(source: String): String {
-        val originalCount = source.windowed(ORIGINAL_CALL.length)
-            .count { it == ORIGINAL_CALL }
-        val patchedCount = source.windowed(PATCHED_CALL.length)
-            .count { it == PATCHED_CALL }
+        var patched = source
+        patched = replaceBlock(patched, ORIGINAL_CALL, PATCHED_CALL, "HostStreamProxy")
+        patched = replaceBlock(patched, ORIGINAL_VIEWPORT, PATCHED_VIEWPORT, "viewporti parser")
+        patched = replaceBlock(patched, ORIGINAL_FILE_LIST, PATCHED_FILE_LIST, "fileList parser")
+        patched = replaceBlock(patched, ORIGINAL_RAW_JSON, PATCHED_RAW_JSON, "fileList JSON decode")
+        return patched
+    }
+
+    private fun replaceBlock(source: String, original: String, patched: String, label: String): String {
+        val originalCount = source.windowed(original.length).count { it == original }
+        val patchedCount = source.windowed(patched.length).count { it == patched }
 
         require(!(originalCount > 0 && patchedCount > 0)) {
-            "Исходник Aladin содержит одновременно старую и исправленную ссылки /proxy."
+            "Исходник Aladin содержит одновременно старый и исправленный блок: $label."
         }
         require(originalCount <= 1 && patchedCount <= 1) {
-            "В исходнике Aladin изменилось количество вызовов HostStreamProxy."
+            "В исходнике Aladin изменилось количество блоков: $label."
         }
         if (patchedCount == 1) return source
 
         require(originalCount == 1) {
-            "Не найден ожидаемый вызов HostStreamProxy в исходнике Aladin."
+            "Не найден ожидаемый блок исходника Aladin: $label."
         }
-        return source.replace(ORIGINAL_CALL, PATCHED_CALL)
+        return source.replace(original, patched)
     }
 
     private fun writeAtomically(target: File, content: String) {
