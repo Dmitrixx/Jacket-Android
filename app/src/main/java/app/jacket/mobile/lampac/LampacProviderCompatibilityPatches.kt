@@ -127,7 +127,8 @@ internal object LampacProviderCompatibilityPatches {
     data class Report(
         val filesFound: Int,
         val updatedFiles: Int,
-        val alreadyPatchedFiles: Int
+        val alreadyPatchedFiles: Int,
+        val patchErrors: List<String> = emptyList()
     )
 
     fun apply(serverDirectory: File): Report {
@@ -149,22 +150,35 @@ internal object LampacProviderCompatibilityPatches {
 
         var updated = 0
         var alreadyPatched = 0
+        val patchErrors = mutableListOf<String>()
 
         controllers.forEach { controller ->
-            val original = controller.readText(Charsets.UTF_8)
-            val patched = patchAladinControllerSource(original)
-            if (patched == original) {
-                alreadyPatched += 1
-            } else {
-                writeAtomically(controller, patched)
-                updated += 1
+            try {
+                val original = controller.readText(Charsets.UTF_8)
+                val patched = patchAladinControllerSource(original)
+                if (patched == original) {
+                    alreadyPatched += 1
+                } else {
+                    writeAtomically(controller, patched)
+                    updated += 1
+                }
+            } catch (error: Exception) {
+                // A newer upstream Aladin source must never prevent the entire
+                // Lampac server from starting. Record the incompatibility and
+                // continue; the stock provider remains available for diagnosis.
+                val reason = error.message
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.take(240)
+                    ?: error.javaClass.simpleName
+                patchErrors += "${controller.parentFile?.name ?: "Aladin"}: $reason"
             }
         }
 
         return Report(
             filesFound = controllers.size,
             updatedFiles = updated,
-            alreadyPatchedFiles = alreadyPatched
+            alreadyPatchedFiles = alreadyPatched,
+            patchErrors = patchErrors
         )
     }
 
