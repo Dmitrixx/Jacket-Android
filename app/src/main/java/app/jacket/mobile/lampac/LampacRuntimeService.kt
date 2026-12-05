@@ -678,18 +678,18 @@ class LampacRuntimeService : Service() {
                     .toSet()
             }.getOrNull()
         }
+        val enabledModules = runCatching {
+            LampacRuntimeInstaller(applicationContext).readModuleSettings().enabledModuleIds
+        }.onFailure {
+            LampacRuntimeState.appendLog(
+                "Не удалось прочитать список включённых модулей для проверки реестра: ${safeMessage(it)}"
+            )
+        }.getOrNull()
         if (loadedModules == null) {
             LampacRuntimeState.appendLog(
                 "Lampac: не удалось прочитать реестр модулей из /version?type=build."
             )
         } else {
-            val enabledModules = runCatching {
-                LampacRuntimeInstaller(applicationContext).readModuleSettings().enabledModuleIds
-            }.onFailure {
-                LampacRuntimeState.appendLog(
-                    "Не удалось прочитать список включённых модулей для проверки реестра: ${safeMessage(it)}"
-                )
-            }.getOrNull()
             val expected = listOf(
                 "LampaWeb", "Catalog", "Tracks", "Sync", "TimeCode",
                 "GStreamer", "TorrServer", "CubProxy", "TmdbProxy",
