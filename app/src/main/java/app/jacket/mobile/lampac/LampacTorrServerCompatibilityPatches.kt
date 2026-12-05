@@ -38,12 +38,15 @@ internal object LampacTorrServerCompatibilityPatches {
                 try
                 {
                     string assetMarkerPath = Path.Combine(homedir, ".lampa-torrserver-asset");
-                    string desiredAssetMarker = conf.releases + "|" + downloadUrl;
                     string installedAssetMarker = File.Exists(assetMarkerPath) ? File.ReadAllText(assetMarkerPath) : null;
-                    string standardAssetName = Path.GetFileName(downloadUrl).Replace("TorrServer-gst-linux-", "TorrServer-linux-", StringComparison.Ordinal);
+                    string standardAssetUrl = downloadUrl.Replace("TorrServer-gst-linux-", "TorrServer-linux-", StringComparison.Ordinal);
+                    string standardAssetName = Path.GetFileName(standardAssetUrl);
                     bool installedStandardFallback = !string.IsNullOrEmpty(installedAssetMarker) &&
                         installedAssetMarker.StartsWith(conf.releases + "|", StringComparison.OrdinalIgnoreCase) &&
                         installedAssetMarker.EndsWith(standardAssetName, StringComparison.Ordinal);
+                    if (installedStandardFallback)
+                        downloadUrl = standardAssetUrl;
+                    string desiredAssetMarker = conf.releases + "|" + downloadUrl;
                     if (File.Exists(tspath) &&
                         !string.Equals(installedAssetMarker, desiredAssetMarker, StringComparison.Ordinal) &&
                         !installedStandardFallback)
