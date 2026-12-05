@@ -35,6 +35,9 @@ class LampacProviderCompatibilityPatchesTest {
         "        {",
         oldRawJson,
         "        }",
+        "                var root = await httpHydra.Get<DirectRoot>(uri.ToString(), safety: true);",
+        "                if (root?.data?.file?.hlsSource != null && root.data.file.hlsSource.Count > 0)",
+        "                    data = root.data;",
         "        void Build() { $call; }",
         "    }",
         "}"
@@ -51,6 +54,7 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(patched.contains("(?<json>"))
         assertTrue(patched.contains("Groups[\"json\"]"))
         assertTrue(patched.contains("Regex.Unescape"))
+        assertTrue(patched.contains("Aladin: direct API returned no HLS sources; trying BNSI fallback."))
         assertFalse(patched.contains("""name=[""']viewporti"""))
         assertFalse(patched.contains("fileList\\s*=\\s*JSON\\.parse\\('"))
     }
