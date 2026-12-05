@@ -10,8 +10,8 @@ import java.nio.file.Files
 class LampacTorrentPlaybackCompatibilityPatchesTest {
     private fun pidTorSource(): String = listOf(
         """var root = await Http.Get<RootObject>(uri, timeoutSeconds: 8, textJson: true);""",
-        """string hash = await Http.Post($"{ts.host}/torrents", payload, timeoutSeconds: 15, headers: ts.header);""",
-        """var stat = await Http.Get<Stat>($"{ts.host}/stream", timeoutSeconds: 20, headers: ts.header);""",
+        """string hash = await Http.Post(torrentsUri, payload, timeoutSeconds: 15, headers: ts.header);""",
+        """var stat = await Http.Get<Stat>(streamUri, timeoutSeconds: 20, headers: ts.header);""",
         """timeoutSeconds: 15,""",
         """timeoutSeconds: 15,""",
         """hls_manifest_timeout: (int)TimeSpan.FromSeconds(60).TotalMilliseconds""",
