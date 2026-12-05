@@ -99,6 +99,32 @@ class LampacTorrServerCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesFormattedLinuxDownloadBlockWithBracesAndDiagnostics() {
+        val formattedLinuxDownload = """                            bool success = await Http.DownloadFile(downloadUrl, tspath, timeoutSeconds: 200);
+                            if (success)
+                            {
+                                Bash.Comand($"chmod +x {tspath}");
+                                Log.Information("TorrServer download completed");
+                            }
+                            else
+                            {
+                                Log.Error("TorrServer download failed");
+                                Bash.Comand($"rm -f {tspath}");
+                            }"""
+        val source = fullSource().replace(originalLinuxDownload, formattedLinuxDownload)
+
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
+
+        assertTrue(patched.contains("TorrServer binary downloaded: {Asset}"))
+        assertTrue(patched.contains("TorrServer binary download failed: {Asset}"))
+        assertFalse(patched.contains(formattedLinuxDownload))
+        assertEquals(
+            patched,
+            LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(patched)
+        )
+    }
+
+    @Test
     fun forwardsTorrServerStderrAndExitCodeToLampacJournal() {
         val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
 
