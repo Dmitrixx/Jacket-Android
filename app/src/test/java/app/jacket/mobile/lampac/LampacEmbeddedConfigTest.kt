@@ -196,6 +196,39 @@ class LampacEmbeddedConfigTest {
     }
 
     @Test
+    fun pidTorUsesBundledLocalJacRedAndPreservesCustomApiEndpoint() {
+        val fresh = JSONObject()
+
+        assertTrue(LampacEmbeddedConfig.ensureProviderDefaults(fresh))
+        assertEquals(
+            LampacEmbeddedConfig.BASE_URL,
+            fresh.getJSONObject("PidTor").getString("redapi")
+        )
+        assertFalse(LampacEmbeddedConfig.ensureProviderDefaults(fresh))
+
+        val legacy = JSONObject().put(
+            "PidTor",
+            JSONObject()
+                .put("redapi", "http://jac.red")
+                .put("min_sid", 7)
+        )
+        assertTrue(LampacEmbeddedConfig.ensureProviderDefaults(legacy))
+        val migrated = legacy.getJSONObject("PidTor")
+        assertEquals(LampacEmbeddedConfig.BASE_URL, migrated.getString("redapi"))
+        assertEquals(7, migrated.getInt("min_sid"))
+
+        val custom = JSONObject().put(
+            "PidTor",
+            JSONObject().put("redapi", "https://my-jacred.example")
+        )
+        LampacEmbeddedConfig.ensureProviderDefaults(custom)
+        assertEquals(
+            "https://my-jacred.example",
+            custom.getJSONObject("PidTor").getString("redapi")
+        )
+    }
+
+    @Test
     fun providerDefaultsRepairFilmixWithoutChangingEarlierAladinAndHdvbSettings() {
         val config = JSONObject()
             .put("Aladin", JSONObject().put("enable", false).put("token", "aladin-token"))
