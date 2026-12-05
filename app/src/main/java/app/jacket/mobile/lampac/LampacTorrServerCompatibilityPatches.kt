@@ -133,8 +133,63 @@ internal object LampacTorrServerCompatibilityPatches {
 
         val binary = File(dataDirectory, "TorrServer-linux")
         if (!binary.isFile) return false
+
+        // Keep the user's TorrServer settings outside data/ts. The upstream
+        // ModInit currently copies its template with overwrite=true whenever
+        // the executable is absent, which happens during this one-time migration.
+        val settings = File(dataDirectory, "settings.json")
+        val settingsBackup = File(serverDirectory, GST_SETTINGS_BACKUP)
+        if (settings.isFile && !settingsBackup.exists()) {
+            settingsBackup.parentFile?.let { parent ->
+                if (!parent.isDirectory && !parent.mkdirs()) {
+                    throw IOException("Не удалось подготовить резервную копию настроек TorrServer")
+                }
+            }
+            Files.copy(settings.toPath(), settingsBackup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+
         if (!binary.delete()) {
+            settingsBackup.delete()
             throw IOException("Не удалось удалить старый TorrServer без подтверждённого GStreamer")
+        }
+        return true
+    }
+
+    /**
+     * Restore the settings snapshot after the first Core startup. The module
+     * repository may have refreshed ModInit.cs before this process could patch
+     * it, so its old overwrite=true copy can run once before the patched restart.
+     */
+    fun restoreSettingsAfterBinaryMigration(serverDirectory: File): Boolean {
+        val backup = File(serverDirectory, GST_SETTINGS_BACKUP)
+        if (!backup.isFile) return false
+
+        val target = File(serverDirectory, "data/ts/settings.json")
+        target.parentFile?.let { parent ->
+            if (!parent.isDirectory && !parent.mkdirs()) {
+                throw IOException("Не удалось восстановить каталог настроек TorrServer")
+            }
+        }
+        val temporary = File(target.parentFile, target.name + ".lampa-restore")
+        try {
+            Files.copy(backup.toPath(), temporary.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: Exception) {
+                if (!temporary.renameTo(target)) {
+                    throw IOException("Не удалось атомарно восстановить настройки TorrServer")
+                }
+            }
+            if (!backup.delete()) {
+                throw IOException("Настройки TorrServer восстановлены, но резервная копия не удалена")
+            }
+        } finally {
+            temporary.delete()
         }
         return true
     }
@@ -205,6 +260,7 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private const val GST_VALIDATION_MARKER = ".lampa-torrserver-gst-validated"
+    private const val GST_SETTINGS_BACKUP = "data/.lampa-torrserver-settings-backup.json"
 
     fun apply(serverDirectory: File, architecture: LampacRuntimeArchitecture): Report {
         val roots = listOf(
