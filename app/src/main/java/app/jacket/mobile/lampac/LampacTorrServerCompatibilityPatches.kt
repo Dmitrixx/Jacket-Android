@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import org.json.JSONObject
 
 /**
  * Repairs TorrServer's architecture selection inside the full Lampac runtime.
@@ -98,6 +99,98 @@ internal object LampacTorrServerCompatibilityPatches {
         val unrecognizedFiles: Int,
         val incompatibleBinaryRemoved: Boolean
     )
+
+    /**
+     * Old app builds may have cached a standard TorrServer binary before the
+     * GStreamer build was selected. A standard binary responds to /gst/echo
+     * with 404, so remove that one executable once per release/ABI until a
+     * successful GST health check writes the validation marker. settings.json
+     * and the torrent cache are never touched.
+     */
+    fun invalidateUnvalidatedGStreamerBinary(
+        serverDirectory: File,
+        architecture: LampacRuntimeArchitecture
+    ): Boolean {
+        val fingerprint = gStreamerFingerprint(serverDirectory, architecture) ?: return false
+        val dataDirectory = File(serverDirectory, "data/ts")
+        val marker = File(dataDirectory, GST_VALIDATION_MARKER)
+        val validatedFingerprint = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull()
+        if (validatedFingerprint == fingerprint) return false
+
+        val binary = File(dataDirectory, "TorrServer-linux")
+        if (!binary.isFile) return false
+        if (!binary.delete()) {
+            throw IOException("Не удалось удалить старый TorrServer без подтверждённого GStreamer")
+        }
+        return true
+    }
+
+    /** Persist validation only after /ts/gst/echo returns HTTP 200. */
+    fun markGStreamerBinaryValidated(
+        serverDirectory: File,
+        architecture: LampacRuntimeArchitecture
+    ): Boolean {
+        val fingerprint = gStreamerFingerprint(serverDirectory, architecture) ?: return false
+        val dataDirectory = File(serverDirectory, "data/ts")
+        if (!dataDirectory.isDirectory && !dataDirectory.mkdirs()) {
+            throw IOException("Не удалось создать каталог проверки GStreamer TorrServer")
+        }
+        val marker = File(dataDirectory, GST_VALIDATION_MARKER)
+        if (marker.isFile && runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull() == fingerprint) {
+            return false
+        }
+
+        val temporary = File(dataDirectory, GST_VALIDATION_MARKER + ".tmp")
+        try {
+            temporary.writeText(fingerprint, Charsets.UTF_8)
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    marker.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: Exception) {
+                if (!temporary.renameTo(marker)) {
+                    throw IOException("Не удалось сохранить отметку проверки GStreamer TorrServer")
+                }
+            }
+        } finally {
+            temporary.delete()
+        }
+        return true
+    }
+
+    private fun gStreamerFingerprint(
+        serverDirectory: File,
+        architecture: LampacRuntimeArchitecture
+    ): String? {
+        // Official Linux GStreamer assets are available for ARM64, not ARM32.
+        if (architecture != LampacRuntimeArchitecture.ARM64) return null
+        val configFile = File(serverDirectory, "init.conf")
+        if (!configFile.isFile) return null
+        val release = runCatching {
+            JSONObject(configFile.readText(Charsets.UTF_8))
+                .optJSONObject("TorrServer")
+                ?.optString("releases")
+                ?.trim()
+        }.getOrNull().orEmpty()
+        if (release.isBlank()) return null
+
+        val supportsGStreamer = release.equals("latest", ignoreCase = true) ||
+            Regex("""(?i)^(?:MatriX\\.)?(\\d+)(?:\\.(\\d+))?$""")
+                .matchEntire(release)
+                ?.let { match ->
+                    val major = match.groupValues[1].toIntOrNull() ?: return@let false
+                    val minor = match.groupValues[2].toIntOrNull() ?: 0
+                    major > 141 || (major == 141 && minor >= 10)
+                } == true
+        if (!supportsGStreamer) return null
+
+        return release.lowercase() + "|" + architecture.name
+    }
+
+    private const val GST_VALIDATION_MARKER = ".lampa-torrserver-gst-validated"
 
     fun apply(serverDirectory: File, architecture: LampacRuntimeArchitecture): Report {
         val roots = listOf(
