@@ -107,9 +107,10 @@ internal object LampacPotokCompatibilityPatches {
         }
         val ui = uiMatches.single()
         val indent = ui.groupValues[1]
-        return uiLine.replaceFirst(source) {
+        return source.replaceRange(
+            ui.range,
             indent + "\"ui.js\",\n" + indent + "\"lampa-client.js\""
-        }
+        )
     }
 
     private fun writeAtomically(target: File, content: String) {
