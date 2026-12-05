@@ -92,6 +92,45 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesAladinParserBlocksWithDiagnosticBracesAndWhitespaceChanges() {
+        val formattedViewport = """        var vpMatch =
+            System.Text.RegularExpressions.Regex.Match(
+                html,
+                @"name=[""']viewporti[""']\\s+content=[""']([^""']+)[""']");
+        if (!vpMatch.Success)
+        {
+            Serilog.Log.Warning("viewporti was not found");
+            return null;
+        }
+        string viewporti = vpMatch.Groups[1].Value;"""
+        val formattedFileList = """        var flMatch =
+            System.Text.RegularExpressions.Regex.Match(
+                html,
+                @"fileList\\s*=\\s*JSON\\.parse\\('([^']+)'\\);");
+        if (!flMatch.Success)
+        {
+            flMatch = System.Text.RegularExpressions.Regex.Match(
+                html,
+                @"fileList\\s*=\\s*JSON\\.parse\\(""([^""]+)""\\);");
+        }
+        if (!flMatch.Success)
+        {
+            Serilog.Log.Warning("fileList was not found");
+            return null;
+        }"""
+        val formattedSource = source(oldCall)
+            .replace(oldViewport, formattedViewport)
+            .replace(oldFileList, formattedFileList)
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(formattedSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertTrue(patched.contains("(?<json>"))
+        assertFalse(patched.contains("var vpMatch ="))
+        assertFalse(patched.contains("var flMatch ="))
+    }
+
+    @Test
     fun patchIsIdempotent() {
         val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
