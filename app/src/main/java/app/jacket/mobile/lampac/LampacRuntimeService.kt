@@ -279,13 +279,36 @@ class LampacRuntimeService : Service() {
             // TorrServer's upstream module used uname -m, which describes the
             // Android kernel rather than the 32/64-bit Debian/.NET process in PRoot.
             // This caused ARM64 binaries to be selected on some ARM32 TV devices.
+            val torrServerDirectory = File(host.debianRootfsDir, "opt/lampac")
+            val torrServerArchitecture = LampacProotBootstrap.runtimeArchitecture()
+                ?: throw IOException("Не удалось определить ABI встроенного PRoot")
+
+            // Remove a previously cached standard binary once, until this release
+            // and ABI have passed the real /ts/gst/echo health check. This does not
+            // touch settings.json, the torrent database, or cached torrent pieces.
+            val staleGStreamerBinaryRemoved = runCatching {
+                withContext(Dispatchers.IO) {
+                    LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                        torrServerDirectory,
+                        torrServerArchitecture
+                    )
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "TorrServer: не удалось проверить старый GST-бинарник (" + error.javaClass.simpleName + ")."
+                )
+            }.getOrDefault(false)
+            if (staleGStreamerBinaryRemoved) {
+                LampacRuntimeState.appendLog(
+                    "TorrServer: удалён неподтверждённый старый бинарник; будет загружена сборка GStreamer для ARM64."
+                )
+            }
+
             val torrServerPatch = runCatching {
                 withContext(Dispatchers.IO) {
-                    val architecture = LampacProotBootstrap.runtimeArchitecture()
-                        ?: throw IOException("Не удалось определить ABI встроенного PRoot")
                     LampacTorrServerCompatibilityPatches.apply(
-                        File(host.debianRootfsDir, "opt/lampac"),
-                        architecture
+                        torrServerDirectory,
+                        torrServerArchitecture
                     )
                 }
             }
@@ -487,6 +510,37 @@ class LampacRuntimeService : Service() {
                 "Проверяем регистрацию источников и модулей…"
             )
             verifyProviderRegistration()
+
+            // Validate the actual TorrServer feature endpoint, not only that the
+            // Lampac proxy route exists. A standard binary returns 404 for GST.
+            val torrServerGstStatus = readLoopbackStatus("/ts/gst/echo")
+            when (torrServerGstStatus) {
+                in 200..299 -> {
+                    val marked = withContext(Dispatchers.IO) {
+                        LampacTorrServerCompatibilityPatches.markGStreamerBinaryValidated(
+                            serverDirectory = torrServerDirectory,
+                            architecture = torrServerArchitecture
+                        )
+                    }
+                    LampacRuntimeState.appendLog(
+                        if (marked) {
+                            "TorrServer: GStreamer подтверждён HTTP $torrServerGstStatus; версия/ABI сохранены."
+                        } else {
+                            "TorrServer: GStreamer endpoint отвечает HTTP $torrServerGstStatus."
+                        }
+                    )
+                }
+                404 -> LampacRuntimeState.appendLog(
+                    "TorrServer: /ts/gst/echo вернул HTTP 404. Запущен бинарник без GStreamer; " +
+                        "неподтверждённый бинарник будет заменён при следующем запуске."
+                )
+                null -> LampacRuntimeState.appendLog(
+                    "TorrServer: не удалось проверить /ts/gst/echo; подтверждение GST отложено."
+                )
+                else -> LampacRuntimeState.appendLog(
+                    "TorrServer: проверка /ts/gst/echo вернула HTTP $torrServerGstStatus; подтверждение GST отложено."
+                )
+            }
 
             // ModuleRepository.UpdateModules runs inside Core.dll startup and may
             // download/replace the dynamic Aladin source after our pre-start patch.
@@ -783,6 +837,26 @@ class LampacRuntimeService : Service() {
             }.onFailure {
                 LampacRuntimeState.appendLog("Не удалось разобрать список провайдеров Lampac.")
             }
+        }
+    }
+
+    private fun readLoopbackStatus(path: String): Int? {
+        val connection = runCatching {
+            (URL("http://127.0.0.1:9118$path").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 2_000
+                readTimeout = 3_000
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Lampa-Android/${BuildConfig.VERSION_NAME}")
+            }
+        }.getOrNull() ?: return null
+
+        return try {
+            connection.responseCode
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
         }
     }
 
