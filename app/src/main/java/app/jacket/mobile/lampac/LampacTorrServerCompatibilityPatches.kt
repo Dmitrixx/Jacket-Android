@@ -411,7 +411,7 @@ internal object LampacTorrServerCompatibilityPatches {
         // assignment that derives the architecture from uname; preserve its
         // indentation and keep the rest of ModInit.cs untouched.
         val pattern = Regex(
-            """(?m)^(?<indent>[ \t]*)string\s+arch\s*=\s*[^;\r\n]*uname[^;\r\n]*;"""
+            """(?ms)^(?<indent>[ \t]*)string\s+arch\s*=\s*[^;]*uname[^;]*;"""
         )
         val matches = pattern.findAll(source).toList()
         require(matches.size == 1) {
