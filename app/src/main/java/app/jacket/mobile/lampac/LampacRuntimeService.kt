@@ -724,6 +724,15 @@ class LampacRuntimeService : Service() {
             LampacRuntimeState.appendLog(probeLoopbackEndpoint(endpoint))
         }
 
+        // Probe both the standard TorrServer API and its optional GStreamer
+        // endpoint. This distinguishes a stopped backend from a running
+        // non-GStreamer build and records response details in the native log.
+        listOf("/ts/echo", "/ts/gst/echo").forEach { endpoint ->
+            LampacRuntimeState.appendLog(
+                "TorrServer health: " + probeLoopbackEndpoint(endpoint)
+            )
+        }
+
         // Filmix is optional in the TV module selector. Do not emit a false
         // startup warning when the user intentionally excluded it in SkipModules
         // (or excluded its OnlinePaid parent group).
