@@ -54,17 +54,17 @@ internal object LampacProviderCompatibilityPatches {
         if (!flMatch.Success)
             flMatch = System.Text.RegularExpressions.Regex.Match(html, @"fileList\s*=\s*JSON\.parse\(""([^""]+)""\);");
         if (!flMatch.Success)
-        {
-            Serilog.Log.Warning("Aladin: fileList JSON was not found in player HTML.");
-            return null;
-        }"""
+            return null;"""
 
     private const val PATCHED_FILE_LIST = """        var flMatch = System.Text.RegularExpressions.Regex.Match(
             html,
             @"(?:window\.)?fileList\s*=\s*JSON\.parse\(\s*(?<quote>['""])(?<json>(?:\\.|(?!\k<quote>).)*)\k<quote>\s*\)\s*;?",
             System.Text.RegularExpressions.RegexOptions.Singleline);
         if (!flMatch.Success)
-            return null;"""
+        {
+            Serilog.Log.Warning("Aladin: fileList JSON was not found in player HTML.");
+            return null;
+        }"""
 
     private const val ORIGINAL_RAW_JSON = """            string rawJson = flMatch.Groups[1].Value;"""
     private const val PATCHED_RAW_JSON =
