@@ -63,6 +63,19 @@ class LampacTorrServerCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesMultilineArchitectureDetectionFromKernelUname() {
+        val formattedArch = """string arch =
+            uname.Contains("x86_64") ? "amd64" : (uname.Contains("i386") || uname.Contains("i686")) ? "386" : uname.Contains("aarch64") ? "arm64" : uname.Contains("armv7") ? "arm7" : uname.Contains("armv6") ? "arm5" : "amd64";"""
+        val source = fullSource().replace(originalArchDetection, formattedArch)
+
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
+
+        assertTrue(patched.contains("RuntimeInformation.ProcessArchitecture"))
+        assertFalse(patched.contains("string arch ="))
+        assertFalse(patched.contains(formattedArch))
+    }
+
+    @Test
     fun preservesUserTorrServerSettingsWhenCachedBinaryIsMissing() {
         val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
 
