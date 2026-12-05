@@ -280,6 +280,16 @@ class LampacRuntimeService : Service() {
             // Android kernel rather than the 32/64-bit Debian/.NET process in PRoot.
             // This caused ARM64 binaries to be selected on some ARM32 TV devices.
             val torrServerDirectory = File(host.debianRootfsDir, "opt/lampac")
+            val playwrightDriverReady = withContext(Dispatchers.IO) {
+                ensureLampacPlaywrightReferencesPackage(torrServerDirectory)
+            }
+            LampacRuntimeState.appendLog(
+                if (playwrightDriverReady) {
+                    "Chromium: Playwright CLI проверен в runtimes/references/.playwright/package."
+                } else {
+                    "Chromium: JavaScript-драйвер Playwright отсутствует; Core и остальные модули продолжат запуск."
+                }
+            )
             val torrServerArchitecture = LampacProotBootstrap.runtimeArchitecture()
                 ?: throw IOException("Не удалось определить ABI встроенного PRoot")
 
