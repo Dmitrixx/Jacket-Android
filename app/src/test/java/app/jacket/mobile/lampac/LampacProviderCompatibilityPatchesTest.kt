@@ -96,7 +96,7 @@ class LampacProviderCompatibilityPatchesTest {
         val formattedViewport = """        var vpMatch =
             System.Text.RegularExpressions.Regex.Match(
                 html,
-                @"name=[""']viewporti[""']\\s+content=[""']([^""']+)[""']");
+                @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
         if (!vpMatch.Success)
         {
             Serilog.Log.Warning("viewporti was not found");
@@ -106,12 +106,12 @@ class LampacProviderCompatibilityPatchesTest {
         val formattedFileList = """        var flMatch =
             System.Text.RegularExpressions.Regex.Match(
                 html,
-                @"fileList\\s*=\\s*JSON\\.parse\\('([^']+)'\\);");
+                @"fileList\s*=\s*JSON\.parse\\('([^']+)'\\);");
         if (!flMatch.Success)
         {
             flMatch = System.Text.RegularExpressions.Regex.Match(
                 html,
-                @"fileList\\s*=\\s*JSON\\.parse\\(""([^""]+)""\\);");
+                @"fileList\s*=\s*JSON\.parse\\(""([^""]+)""\\);");
         }
         if (!flMatch.Success)
         {
