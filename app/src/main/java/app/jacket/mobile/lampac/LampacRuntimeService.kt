@@ -269,6 +269,12 @@ class LampacRuntimeService : Service() {
                 providerPatch.filesFound == 0 ->
                     LampacRuntimeState.appendLog("Aladin: исходник динамического модуля не найден; проверьте комплект Lampac.")
             }
+            providerPatch.patchErrors.take(3).forEach { error ->
+                LampacRuntimeState.appendLog(
+                    "Aladin: совместимость с текущим исходником не применена ($error). " +
+                        "Запуск Lampac продолжается без этого патча."
+                )
+            }
 
             // TorrServer's upstream module used uname -m, which describes the
             // Android kernel rather than the 32/64-bit Debian/.NET process in PRoot.
@@ -489,6 +495,11 @@ class LampacRuntimeService : Service() {
             // Android profile, so a file change alone cannot trigger hot recompilation).
             val postStartupPatch = withContext(Dispatchers.IO) {
                 LampacProviderCompatibilityPatches.apply(File(host.debianRootfsDir, "opt/lampac"))
+            }
+            postStartupPatch.patchErrors.take(3).forEach { error ->
+                LampacRuntimeState.appendLog(
+                    "Aladin: после обновления модулей патч совместимости не применён ($error)."
+                )
             }
             if (postStartupPatch.updatedFiles > 0) {
                 LampacRuntimeState.appendLog(
