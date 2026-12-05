@@ -263,8 +263,8 @@ object LampacEmbeddedConfig {
 
     /**
      * Expose TorrServer's real ModuleConf settings in the professional editor.
-     * Values mirror Modules/TorrServer/ModInit.cs updateConf() and never
-     * overwrite an existing user choice.
+     * Move only the app's original bundled MatriX.135 default to the verified
+     * current ARMv7-capable release; custom version pins remain untouched.
      */
     internal fun ensureTorrServerDefaults(config: JSONObject): Boolean {
         var changed = false
@@ -272,8 +272,12 @@ object LampacEmbeddedConfig {
             config.put("TorrServer", it)
             changed = true
         }
-        if (!torrServer.has("releases")) {
-            torrServer.put("releases", "MatriX.135")
+        val configuredRelease = torrServer.optString("releases").trim()
+        if (!torrServer.has("releases") ||
+            configuredRelease.isBlank() ||
+            configuredRelease.equals("MatriX.135", ignoreCase = true)
+        ) {
+            torrServer.put("releases", "MatriX.152")
             changed = true
         }
         if (!torrServer.has("rdb")) {
