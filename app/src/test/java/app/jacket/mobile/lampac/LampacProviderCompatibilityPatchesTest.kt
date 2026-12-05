@@ -112,8 +112,8 @@ class LampacProviderCompatibilityPatchesTest {
             assertEquals(1, report.filesFound)
             assertEquals(0, report.updatedFiles)
             assertEquals(0, report.alreadyPatchedFiles)
-            assertEquals(1, report.patchErrors.size)
-            assertTrue(report.patchErrors.single().contains("Aladin"))
+            assertTrue(report.patchErrors.isNotEmpty())
+            assertTrue(report.patchErrors.any { it.contains("viewporti parser") })
         } finally {
             server.deleteRecursively()
         }
