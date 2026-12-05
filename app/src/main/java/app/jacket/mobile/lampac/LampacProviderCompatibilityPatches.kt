@@ -280,6 +280,36 @@ internal object LampacProviderCompatibilityPatches {
             )
         )
 
+    private fun replaceRequiredBlock(
+        source: String,
+        original: String,
+        patched: String,
+        label: String,
+        fallbackPattern: Regex
+    ): String {
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
+        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
+        require(!(originalCount > 0 && patchedCount > 0)) {
+            "Исходник Aladin содержит одновременно старый и исправленный блок: $label."
+        }
+        require(originalCount <= 1 && patchedCount <= 1) {
+            "В исходнике Aladin изменилось количество блоков: $label."
+        }
+        if (patchedCount == 1) return source
+        if (originalCount == 1) return source.replace(original, patched)
+
+        val matches = fallbackPattern.findAll(source).toList()
+        require(matches.size == 1) {
+            "Не найден единственный совместимый блок исходника Aladin: $label."
+        }
+        val match = matches.single()
+        val indent = match.groups["indent"]?.value.orEmpty()
+        val replacement = patched.lineSequence().joinToString("\n") { line ->
+            if (line.isEmpty()) line else indent + line.trimStart()
+        }
+        return source.replaceRange(match.range, replacement)
+    }
+
     private fun replaceBlock(source: String, original: String, patched: String, label: String): String {
         val originalCount = source.windowed(original.length, step = 1).count { it == original }
         val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
