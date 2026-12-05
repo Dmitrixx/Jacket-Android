@@ -109,6 +109,7 @@ object LampacEmbeddedConfig {
             throw IOException("Не удалось прочитать init.conf Lampac", error)
         }
         val modulesChanged = ensureFullModuleSet(config)
+        val potokModuleChanged = ensurePotokEnabled(config)
         val listenerChanged = ensureLocalListener(config)
         val browserChanged = ensureBrowserDefaults(config)
         val jacredChanged = ensureJacRedConfigured(config)
@@ -119,7 +120,7 @@ object LampacEmbeddedConfig {
         val providersChanged = ensureProviderDefaults(config)
         if (!modulesChanged && !listenerChanged && !browserChanged &&
             !jacredChanged && !clientPluginsChanged && !customPluginsChanged &&
-            !gstChanged && !torrServerChanged && !providersChanged
+            !gstChanged && !torrServerChanged && !providersChanged && !potokModuleChanged
         ) return target
 
         writeConfigAtomically(target, config.toString(2))
@@ -147,6 +148,7 @@ object LampacEmbeddedConfig {
     internal fun ensureAndroidModules(config: JSONObject): Boolean {
         val listenerChanged = ensureLocalListener(config)
         val modulesChanged = ensureFullModuleSet(config)
+        val potokModuleChanged = ensurePotokEnabled(config)
         val browserChanged = ensureBrowserDefaults(config)
         val jacredChanged = ensureJacRedConfigured(config)
         val clientPluginsChanged = ensureDefaultClientPlugins(config)
@@ -156,7 +158,7 @@ object LampacEmbeddedConfig {
         val providersChanged = ensureProviderDefaults(config)
         return listenerChanged || modulesChanged || browserChanged ||
             jacredChanged || clientPluginsChanged || customPluginsChanged ||
-            gstChanged || torrServerChanged || providersChanged
+            gstChanged || torrServerChanged || providersChanged || potokModuleChanged
     }
 
     /**
@@ -204,6 +206,7 @@ object LampacEmbeddedConfig {
 
     private fun buildDefaultCustomPlugins(): JSONArray = JSONArray()
         .put(JSONObject().put("url", "{localhost}/gst.js").put("status", 1))
+        .put(JSONObject().put("url", "{localhost}/naked-gun/lampa-client.js").put("status", 1))
 
     /**
      * Add the GStreamer client entrypoint without duplicating a tokenized URL
@@ -232,7 +235,10 @@ object LampacEmbeddedConfig {
             web.put("customPlugins", retained)
         }
         val activePlugins = web.getJSONArray("customPlugins")
-        val defaults = listOf("{localhost}/gst.js" to "gst")
+        val defaults = listOf(
+            "{localhost}/gst.js" to "gst",
+            "{localhost}/naked-gun/lampa-client.js" to "naked-gun/lampa-client"
+        )
         defaults.forEach { (url, family) ->
             val familyPattern = Regex(
                 """(?:^|/)""" + Regex.escape(family) + """(?:\.js(?:[?#].*)?|/js(?:/.*)?$)""",
@@ -371,6 +377,25 @@ object LampacEmbeddedConfig {
             base.put("SkipModules", JSONArray())
         }
         return before != base.toString()
+    }
+
+    /**
+     * Potok is explicitly requested for the projector profile. Remove only its
+     * exact exclusion; leave every other module exclusion untouched.
+     */
+    internal fun ensurePotokEnabled(config: JSONObject): Boolean {
+        val base = config.optJSONObject("BaseModule") ?: JSONObject().also {
+            config.put("BaseModule", it)
+        }
+        val skip = base.optJSONArray("SkipModules") ?: JSONArray().also {
+            base.put("SkipModules", it)
+        }
+        val remaining = (0 until skip.length())
+            .mapNotNull { index -> skip.optString(index).takeIf(String::isNotBlank) }
+            .filterNot { it.equals("Potok", ignoreCase = true) }
+        if (remaining.size == skip.length()) return false
+        base.put("SkipModules", JSONArray(remaining))
+        return true
     }
 
     /** Returns manifest-enabled modules not excluded by their exact id or parent group. */
