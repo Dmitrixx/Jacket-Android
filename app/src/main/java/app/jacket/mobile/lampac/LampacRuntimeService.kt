@@ -257,9 +257,15 @@ class LampacRuntimeService : Service() {
             }
             when {
                 providerPatch.updatedFiles > 0 ->
-                    LampacRuntimeState.appendLog("Aladin: обновлены извлечение ссылок плеера и длинные /proxy-ссылки.")
+                    LampacRuntimeState.appendLog(
+                        "Aladin: исправлены исходники (${providerPatch.updatedFiles}/${providerPatch.filesFound}); " +
+                            "обновлено извлечение ссылок и включены короткие /proxy-ссылки."
+                    )
                 providerPatch.alreadyPatchedFiles > 0 ->
-                    LampacRuntimeState.appendLog("Aladin: извлечение ссылок и короткие /proxy-ссылки уже исправлены.")
+                    LampacRuntimeState.appendLog(
+                        "Aladin: исходники найдены (${providerPatch.filesFound}) и уже исправлены; " +
+                            "извлечение ссылок и короткие /proxy-ссылки активны."
+                    )
                 providerPatch.filesFound == 0 ->
                     LampacRuntimeState.appendLog("Aladin: исходник динамического модуля не найден; проверьте комплект Lampac.")
             }
@@ -693,6 +699,16 @@ class LampacRuntimeService : Service() {
                     .map { it.lowercase() }
                     .toSet()
             }.onSuccess { registered ->
+                if ("aladin" in registered) {
+                    LampacRuntimeState.appendLog(
+                        "Aladin: источник зарегистрирован в /lite/withsearch; серверный модуль загружен."
+                    )
+                } else {
+                    LampacRuntimeState.appendLog(
+                        "Aladin: отсутствует в /lite/withsearch. Проверьте загрузку OnlineRUS/Aladin и ошибки компиляции."
+                    )
+                }
+
                 if ("filmix" in registered) {
                     LampacRuntimeState.appendLog("Lampac зарегистрировал источник Filmix.")
                 } else {
