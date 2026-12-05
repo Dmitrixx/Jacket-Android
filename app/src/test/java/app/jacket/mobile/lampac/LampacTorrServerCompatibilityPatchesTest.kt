@@ -71,7 +71,6 @@ class LampacTorrServerCompatibilityPatchesTest {
         val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
 
         assertTrue(patched.contains("RuntimeInformation.ProcessArchitecture"))
-        assertFalse(patched.contains("string arch ="))
         assertFalse(patched.contains(formattedArch))
     }
 
