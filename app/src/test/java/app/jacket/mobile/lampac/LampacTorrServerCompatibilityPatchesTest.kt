@@ -48,6 +48,28 @@ class LampacTorrServerCompatibilityPatchesTest {
     }
 
     @Test
+    fun tracksConfiguredReleaseAndGStreamerAssetForCachedBinary() {
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
+
+        assertTrue(patched.contains(".lampa-torrserver-asset"))
+        assertTrue(patched.contains("desiredAssetMarker = conf.releases + \"|\" + downloadUrl"))
+        assertTrue(patched.contains("installedAssetMarker != desiredAssetMarker"))
+        assertTrue(patched.contains("File.WriteAllText(assetMarkerPath, desiredAssetMarker);"))
+        assertFalse(patched.contains(originalInstallStart))
+        assertFalse(patched.contains(originalLinuxDownload))
+    }
+
+    @Test
+    fun preservesWindowsLineEndingsWhenPatchingSource() {
+        val windowsSource = fullSource().replace("\n", "\r\n")
+        val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(windowsSource)
+
+        assertTrue(patched.contains("\r\n"))
+        assertFalse(Regex("(?<!\\r)\\n").containsMatchIn(patched))
+        assertTrue(patched.contains(".lampa-torrserver-asset"))
+    }
+
+    @Test
     fun sourcePatchIsIdempotent() {
         val source = fullSource()
         val first = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(source)
