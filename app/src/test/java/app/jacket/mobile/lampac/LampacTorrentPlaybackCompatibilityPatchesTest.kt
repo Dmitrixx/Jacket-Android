@@ -12,7 +12,7 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         """var root = await Http.Get<RootObject>(uri, timeoutSeconds: 8, textJson: true);""",
         """string hash = await Http.Post(torrentsUri, payload, timeoutSeconds: 15, headers: ts.header);""",
         """var stat = await Http.Get<Stat>(streamUri, timeoutSeconds: 20, headers: ts.header);""",
-        """hash = await Http.Post(authTorrentsUri, payload, timeoutSeconds: 15, headers: authorization);""",
+        """hash = await Http.Post(authTorrentsUri, payload, timeoutSeconds: 15,\n            headers: HeadersModel.Init(authorization));""",
         """hls_manifest_timeout: (int)TimeSpan.FromSeconds(60).TotalMilliseconds""",
         """hls_manifest_timeout: (int)TimeSpan.FromSeconds(60).TotalMilliseconds"""
     ).joinToString("\n")
