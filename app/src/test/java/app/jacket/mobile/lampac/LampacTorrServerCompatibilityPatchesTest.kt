@@ -118,7 +118,7 @@ class LampacTorrServerCompatibilityPatchesTest {
         val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
 
         val branch = Regex(
-            """(?s)if \\(downloaded\\)\\s*\\{\\s*Bash\\.Comand\\([^;]*chmod[^;]*;\\s*File\\.WriteAllText\\(assetMarkerPath, desiredAssetMarker\\);\\s*Log\\.Information\\([^;]*;\\s*}\\s*else\\s*\\{\\s*Log\\.Error\\([^;]*;\\s*Bash\\.Comand\\([^;]*rm[^;]*;\\s*}"""
+            """(?s)if \(downloaded\)\s*\{\s*Bash\.Comand\([^;]*chmod[^;]*;\s*File\.WriteAllText\(assetMarkerPath, desiredAssetMarker\);\s*Log\.Information\([^;]*;\s*}\s*else\s*\{\s*Log\.Error\([^;]*;\s*Bash\.Comand\([^;]*rm[^;]*;\s*}"""
         )
         assertTrue("Expanded Linux branches must be enclosed in braces", branch.containsMatchIn(patched))
         assertEquals(
