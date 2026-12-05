@@ -5,7 +5,8 @@
     window.lampac_potok_lampa_plugin = true;
 
     var BASE = '{localhost}/';
-    var TIMEOUT = 60000;
+    var TIMEOUT = 25000;
+    var WATCHDOG = 28000;
 
     function account(url) {
         url = String(url || '');
@@ -35,15 +36,29 @@
 
     function mediaParams(movie) {
         movie = movie || {};
-        var year = movie.year || movie.release_date || movie.first_air_date || '';
+
+        var date = movie.year || movie.release_date || movie.first_air_date || movie.subtitle || '';
+        var yearMatch = String(date).match(/\d{4}/);
+        var source = movie.source || Lampa.Storage.get('source', 'tmdb');
+        var isSerial = movie.media_type === 'tv' || movie.type === 'tv' ||
+            !!movie.first_air_date || !!movie.original_name ||
+            (!movie.title && !!movie.name);
+        var tmdbId = movie.tmdb_id || movie.tmdbId || movie.id || movie.mediaId || '';
+        var imdbId = movie.imdb_id || movie.imdbId || '';
+
         return {
+            id: movie.id || tmdbId,
+            tmdb_id: tmdbId,
             life: 'false',
-            imdb_id: movie.imdb_id || movie.imdbId || '',
+            imdb_id: imdbId,
             kinopoisk_id: movie.kinopoisk_id || movie.kp_id || movie.kpId || '',
             title: movie.title || movie.name || '',
             original_title: movie.original_title || movie.original_name || movie.originalTitle || movie.title || movie.name || '',
-            serial: movie.name || movie.number_of_seasons ? '1' : '0',
-            year: String(year).slice(0, 4),
+            original_language: movie.original_language || '',
+            serial: movie.serial !== undefined ? movie.serial : (isSerial ? '1' : '0'),
+            year: yearMatch ? yearMatch[0] : '',
+            source: source,
+            external_ids: imdbId ? '' : 'true',
             rjson: 'true'
         };
     }
@@ -58,19 +73,43 @@
 
     function requestJson(url, success, failure) {
         var network = new Lampa.Reguest();
-        network.timeout(TIMEOUT);
-        network.silent(potokUrl(url), function (json) {
-            if (typeof json === 'string') {
-                try { json = JSON.parse(json); }
-                catch (error) {
-                    if (failure) failure(new Error('Поток вернул некорректный JSON'));
-                    return;
-                }
+        var finished = false;
+        var started = Date.now();
+        var timer = setTimeout(function () {
+            finish(new Error('Тайм-аут запроса к Lampac (' + Math.round((Date.now() - started) / 1000) + ' с)'));
+        }, WATCHDOG);
+
+        function finish(error, data) {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            if (error) {
+                if (failure) failure(error);
+            } else if (success) {
+                success(null, data);
             }
-            success(null, json);
-        }, function (error) {
-            if (failure) failure(error || new Error('Источник Поток недоступен'));
-        });
+        }
+
+        network.timeout(TIMEOUT);
+        try {
+            network.quiet(potokUrl(url), function (json) {
+                if (typeof json === 'string') {
+                    try { json = JSON.parse(json); }
+                    catch (parseError) {
+                        return finish(new Error('Lampac вернул некорректный JSON'));
+                    }
+                }
+                finish(null, json);
+            }, function (xhr, exception) {
+                var message = '';
+                try { message = network.errorDecode(xhr, exception); }
+                catch (decodeError) { message = xhr && xhr.message ? xhr.message : 'Сетевая ошибка'; }
+                var status = xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : '';
+                finish(new Error(message + status));
+            });
+        } catch (error) {
+            finish(error);
+        }
     }
 
     function notifyError(error) {
@@ -110,7 +149,12 @@
         });
 
         requestJson(url, function (error, data) {
-            callback(error, Array.isArray(data) ? data : []);
+            if (error) return callback(error, []);
+            if (data && !Array.isArray(data) && Array.isArray(data.data)) data = data.data;
+            if (!Array.isArray(data)) {
+                return callback(new Error('Lampac не вернул список источников'), []);
+            }
+            callback(null, data);
         }, callback);
     }
 
@@ -211,25 +255,52 @@
     function openPotok(movie) {
         if (!movie) return notifyError(new Error('Не удалось определить карточку фильма'));
 
-        Lampa.Loading.start();
-        fetchEvents(movie, function (error, sources) {
-            Lampa.Loading.stop();
-            if (error) return notifyError(error);
-
-            if (!sources.length) {
-                return notifyError(new Error('Для этой карточки источники не найдены'));
+        var releaseEvents = function () {
+            if (loadingEvents) {
+                loadingEvents = false;
+                Lampa.Loading.stop();
             }
+        };
+        var loadingEvents = true;
 
-            selectList('Поток • Выбор источника', sources, function (source) {
-                if (!source.url) return notifyError(new Error('У источника отсутствует URL'));
-                Lampa.Loading.start();
-                fetchSource(source.url, movie, function (sourceError, data) {
-                    Lampa.Loading.stop();
-                    if (sourceError) return notifyError(sourceError);
-                    handleResponse(data, movie, source.name || source.title || 'Поток');
+        try {
+            Lampa.Loading.start();
+            fetchEvents(movie, function (error, sources) {
+                releaseEvents();
+                if (error) return notifyError(error);
+
+                if (!sources.length) {
+                    return notifyError(new Error('Для этой карточки источники не найдены'));
+                }
+
+                selectList('Поток • Выбор источника', sources, function (source) {
+                    if (!source.url) return notifyError(new Error('У источника отсутствует URL'));
+
+                    var releaseSource = function () {
+                        if (loadingSource) {
+                            loadingSource = false;
+                            Lampa.Loading.stop();
+                        }
+                    };
+                    var loadingSource = true;
+
+                    try {
+                        Lampa.Loading.start();
+                        fetchSource(source.url, movie, function (sourceError, data) {
+                            releaseSource();
+                            if (sourceError) return notifyError(sourceError);
+                            handleResponse(data, movie, source.name || source.title || 'Поток');
+                        });
+                    } catch (sourceError) {
+                        releaseSource();
+                        notifyError(sourceError);
+                    }
                 });
             });
-        });
+        } catch (error) {
+            releaseEvents();
+            notifyError(error);
+        }
     }
 
     var buttonHtml = [
