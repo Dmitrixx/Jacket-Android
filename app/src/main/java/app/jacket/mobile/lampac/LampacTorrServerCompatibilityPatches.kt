@@ -199,17 +199,25 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
-        val originalCount = source.windowed(original.length).count { it == original }
-        val patchedCount = source.windowed(patched.length).count { it == patched }
-        require(!(originalCount > 0 && patchedCount > 0)) {
-            "Исходник TorrServer содержит старый и новый блок одновременно: $label."
+        // Some patched blocks deliberately extend the original prefix (for
+        // example, install() now starts by validating the cached asset marker).
+        // Check for the full replacement first and count stale copies only
+        // outside it; otherwise an idempotent second pass sees a false conflict.
+        val patchedIndex = source.indexOf(patched)
+        require(patchedIndex == source.lastIndexOf(patched)) {
+            "В исходнике TorrServer несколько исправленных блоков: $label."
         }
-        require(originalCount <= 1 && patchedCount <= 1) {
-            "В исходнике TorrServer изменилось количество блоков: $label."
+        if (patchedIndex >= 0) {
+            val remainder = source.removeRange(patchedIndex, patchedIndex + patched.length)
+            require(!remainder.contains(original)) {
+                "В исходнике TorrServer остался старый блок рядом с исправленным: $label."
+            }
+            return source
         }
-        if (patchedCount == 1) return source
+
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
         require(originalCount == 1) {
-            "Не найден ожидаемый блок TorrServer: $label."
+            "Не найден единственный ожидаемый блок TorrServer: $label (найдено: $originalCount)."
         }
         return source.replace(original, patched)
     }
