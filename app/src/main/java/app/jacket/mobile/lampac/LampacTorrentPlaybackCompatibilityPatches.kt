@@ -38,7 +38,7 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         val torrServerFilesAlreadyPatched: Int,
         val settingsFileFound: Int,
         val settingsFileUpdated: Int,
-        val settingsFileAlreadyCurrent: Int
+        val settingsFileUnchanged: Int
     ) {
         val updatedFiles: Int
             get() = pidTorFilesUpdated + torrServerFilesUpdated + settingsFileUpdated
@@ -108,7 +108,7 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
             torrServerFilesAlreadyPatched = torrServerAlready,
             settingsFileFound = if (settingsFile.isFile) 1 else 0,
             settingsFileUpdated = settingsUpdated,
-            settingsFileAlreadyCurrent = settingsAlreadyCurrent
+            settingsFileUnchanged = settingsAlreadyCurrent
         )
     }
 
