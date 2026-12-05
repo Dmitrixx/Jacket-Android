@@ -696,6 +696,16 @@ private class LampaAndroidBridge(
         mainHandler.post { onPlayerOpenChanged(isOpen) }
     }
 
+    /**
+     * Lampa calls this after favourite add/remove events on Android versions
+     * that support launcher recommendation channels. This application does
+     * not publish Android TV home-screen channels, so acknowledge the callback
+     * as a no-op instead of throwing "AndroidJS.updateChannel is not a function"
+     * from Lampa's global state-change listener.
+     */
+    @JavascriptInterface
+    fun updateChannel(where: String?) = Unit
+
     @JavascriptInterface
     fun exit() {
         mainHandler.post { onExit() }
