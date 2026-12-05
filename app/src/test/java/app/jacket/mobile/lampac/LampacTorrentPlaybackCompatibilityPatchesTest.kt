@@ -29,7 +29,7 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         assertTrue(patched.contains("timeoutSeconds: 45, headers: ts.header"))
         assertEquals(
             2,
-            Regex("TimeSpan\\\\.FromSeconds\\\\(120\\\\)\\\\.TotalMilliseconds").findAll(patched).count()
+            Regex("TimeSpan\\.FromSeconds\\(120\\).TotalMilliseconds").findAll(patched).count()
         )
     }
 
