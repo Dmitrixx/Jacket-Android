@@ -283,27 +283,6 @@ class LampacRuntimeService : Service() {
             val torrServerArchitecture = LampacProotBootstrap.runtimeArchitecture()
                 ?: throw IOException("Не удалось определить ABI встроенного PRoot")
 
-            // Remove a previously cached standard binary once, until this release
-            // and ABI have passed the real /ts/gst/echo health check. This does not
-            // touch settings.json, the torrent database, or cached torrent pieces.
-            val staleGStreamerBinaryRemoved = runCatching {
-                withContext(Dispatchers.IO) {
-                    LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
-                        torrServerDirectory,
-                        torrServerArchitecture
-                    )
-                }
-            }.onFailure { error ->
-                LampacRuntimeState.appendLog(
-                    "TorrServer: не удалось проверить старый GST-бинарник (" + error.javaClass.simpleName + ")."
-                )
-            }.getOrDefault(false)
-            if (staleGStreamerBinaryRemoved) {
-                LampacRuntimeState.appendLog(
-                    "TorrServer: удалён неподтверждённый старый бинарник; будет загружена сборка GStreamer для ARM64."
-                )
-            }
-
             val torrServerPatch = runCatching {
                 withContext(Dispatchers.IO) {
                     LampacTorrServerCompatibilityPatches.apply(
@@ -469,7 +448,29 @@ class LampacRuntimeService : Service() {
                 LampacRuntimePhase.STARTING,
                 "Применяем профиль настроек Lampac…"
             )
-            LampacEmbeddedConfig.ensureAndroidRuntimeConfig(File(host.debianRootfsDir, "opt/lampac"))
+            LampacEmbeddedConfig.ensureAndroidRuntimeConfig(torrServerDirectory)
+
+            // Run this migration after normalizing init.conf so the fingerprint
+            // reflects the actual selected TorrServer release, including upgrades
+            // from older MatriX defaults on existing installations.
+            val staleGStreamerBinaryRemoved = runCatching {
+                withContext(Dispatchers.IO) {
+                    LampacTorrServerCompatibilityPatches.invalidateUnvalidatedGStreamerBinary(
+                        torrServerDirectory,
+                        torrServerArchitecture
+                    )
+                }
+            }.onFailure { error ->
+                LampacRuntimeState.appendLog(
+                    "TorrServer: не удалось проверить старый GST-бинарник (" + error.javaClass.simpleName + ")."
+                )
+            }.getOrDefault(false)
+            if (staleGStreamerBinaryRemoved) {
+                LampacRuntimeState.appendLog(
+                    "TorrServer: удалён неподтверждённый старый бинарник; будет загружена сборка GStreamer для ARM64."
+                )
+            }
+
             val commands = LampacProotCommands(host)
             val command = buildLampacServerCommand()
             // Keep a side reference: withContext may throw on return if the
