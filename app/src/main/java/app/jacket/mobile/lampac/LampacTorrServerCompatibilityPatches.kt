@@ -428,28 +428,57 @@ internal object LampacTorrServerCompatibilityPatches {
     }
 
     private fun replaceLinuxDownloadBlock(source: String): String {
-        if (source.contains(PATCHED_LINUX_DOWNLOAD)) return source
-
         val linuxRegionStart = source.indexOf("string uname")
         require(linuxRegionStart >= 0) {
             "Не найден участок выбора Linux-бинарника TorrServer"
         }
         val linuxRegion = source.substring(linuxRegionStart)
-        val pattern = Regex(
-            """(?ms)^(?<indent>[ \t]*)(?:bool|var)\s+(?<successVar>\w+)\s*=\s*await\s+Http\.DownloadFile\s*\(\s*downloadUrl\s*,\s*tspath\s*,[^;]*?\)\s*;\s*if\s*\(\s*\k<successVar>\s*\)\s*(?:\{[\s\S]*?^\k<indent>\}|[^;]*;)\s*else\s*(?:\{[\s\S]*?^\k<indent>\}|[^;]*;)"""
+        val successMarker = "File.WriteAllText(assetMarkerPath, desiredAssetMarker);"
+        val successLog = "TorrServer binary downloaded: {Asset}"
+        val failureLog = "TorrServer binary download failed: {Asset}"
+        val hasSuccessMarker = linuxRegion.contains(successMarker)
+        val hasSuccessLog = linuxRegion.contains(successLog)
+        val hasFailureLog = linuxRegion.contains(failureLog)
+        if (hasSuccessMarker && hasSuccessLog && hasFailureLog) return source
+        require(!hasSuccessMarker && !hasSuccessLog && !hasFailureLog) {
+            "В исходнике TorrServer обнаружен частично исправленный блок загрузки Linux"
+        }
+
+        // Patch stable Linux chmod/rm operations instead of assuming a particular
+        // if/else layout. Module repositories may rename local variables, change
+        // timeout values, add logging, or introduce braces around these commands.
+        val chmodPattern = Regex(
+            """(?m)^(?<indent>[ \t]*)Bash\.Comand\(\$"chmod \+x \{tspath\}"\);[ \t]*$"""
         )
-        val matches = pattern.findAll(linuxRegion).toList()
-        require(matches.size == 1) {
-            "Не найден единственный блок загрузки Linux TorrServer."
+        val chmodMatches = chmodPattern.findAll(linuxRegion).toList()
+        require(chmodMatches.size == 1) {
+            "Не найден единственный Linux chmod TorrServer"
         }
-        val match = matches.single()
-        val indent = match.groups["indent"]?.value.orEmpty()
-        val replacement = PATCHED_LINUX_DOWNLOAD.lineSequence().joinToString("\n") { line ->
-            if (line.isEmpty()) line else indent + line.trimStart()
+        val chmod = chmodMatches.single()
+        val indent = chmod.groups["indent"]?.value.orEmpty()
+        val successReplacement = listOf(
+            chmod.value.trimEnd(),
+            indent + "File.WriteAllText(assetMarkerPath, desiredAssetMarker);",
+            indent + "Log.Information(\"TorrServer binary downloaded: {Asset}\", Path.GetFileName(downloadUrl));"
+        ).joinToString("\n")
+        var updatedRegion = linuxRegion.replaceRange(chmod.range, successReplacement)
+
+        val removePattern = Regex(
+            """(?m)^(?<indent>[ \t]*)Bash\.Comand\(\$"rm -f \{tspath\}"\);[ \t]*$"""
+        )
+        val removeMatches = removePattern.findAll(updatedRegion).toList()
+        require(removeMatches.size == 1) {
+            "Не найден единственный Linux cleanup TorrServer"
         }
-        val absoluteStart = linuxRegionStart + match.range.first
-        val absoluteEnd = linuxRegionStart + match.range.last + 1
-        return source.replaceRange(absoluteStart, absoluteEnd, replacement)
+        val remove = removeMatches.single()
+        val removeIndent = remove.groups["indent"]?.value.orEmpty()
+        val failureReplacement = listOf(
+            removeIndent + "Log.Error(\"TorrServer binary download failed: {Asset}\", Path.GetFileName(downloadUrl));",
+            remove.value.trimEnd()
+        ).joinToString("\n")
+        updatedRegion = updatedRegion.replaceRange(remove.range, failureReplacement)
+
+        return source.substring(0, linuxRegionStart) + updatedRegion
     }
 
     private fun replaceRequired(source: String, original: String, patched: String, label: String): String {
