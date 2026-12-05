@@ -69,7 +69,7 @@ class LampacTorrServerCompatibilityPatchesTest {
         assertFalse(patched.contains(originalSettingsCopy))
         assertTrue(patched.contains("string settingsPath = Path.Combine(homedir, \"settings.json\");"))
         assertTrue(patched.contains("if (!File.Exists(settingsPath))"))
-        assertTrue(patched.contains('File.Copy($"\u007bmodpath\u007d/settings.json", settingsPath, false);'))
+        assertTrue(patched.contains("File.Copy(\\$\"{modpath}/settings.json\", settingsPath, false);"))
     }
 
     @Test
