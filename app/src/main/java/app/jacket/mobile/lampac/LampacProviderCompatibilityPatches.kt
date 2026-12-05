@@ -118,8 +118,8 @@ internal object LampacProviderCompatibilityPatches {
     }
 
     private fun replaceBlock(source: String, original: String, patched: String, label: String): String {
-        val originalCount = source.windowed(original.length).count { it == original }
-        val patchedCount = source.windowed(patched.length).count { it == patched }
+        val originalCount = source.windowed(original.length, step = 1).count { it == original }
+        val patchedCount = source.windowed(patched.length, step = 1).count { it == patched }
 
         require(!(originalCount > 0 && patchedCount > 0)) {
             "Исходник Aladin содержит одновременно старый и исправленный блок: $label."
