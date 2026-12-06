@@ -603,8 +603,15 @@ internal object LampacTorrServerCompatibilityPatches {
         val chmodIndex = linuxLines.indexOfFirst { isTorrServerCommand(it, "chmod") }
         if (chmodIndex < 0) return source
         val ifLinePattern = Regex("""^([ \t]*)if[ \t]*\([ \t]*\w+[ \t]*\)[ \t]*$""")
-        val ifIndex = (0 until chmodIndex).lastOrNull {
-            ifLinePattern.matches(linuxLines[it].trimEnd('\r'))
+        // A GStreamer fallback can contain its own nested "if (downloaded) {"
+        // before the actual chmod branch. Select the nearest unbraced condition;
+        // otherwise the nested fallback condition hides the real branch and
+        // leaves the expanded chmod/log statements outside the if body.
+        val ifIndex = (0 until chmodIndex).lastOrNull { index ->
+            ifLinePattern.matches(linuxLines[index].trimEnd('\r')) &&
+                (index + 1 until linuxLines.size)
+                    .firstOrNull { linuxLines[it].isNotBlank() }
+                    ?.let { linuxLines[it].trim() != "{" } == true
         } ?: return source
         var elseIndex = (chmodIndex + 1 until linuxLines.size)
             .firstOrNull { linuxLines[it].trim() == "else" }
