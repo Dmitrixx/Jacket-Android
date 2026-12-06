@@ -29,6 +29,48 @@
         }
     }
 
+    // Add the refresh control through Lampa's own Head API. This places it
+    // alongside the native header actions and makes it focusable by TV remotes.
+    var refreshButtonAttempts = 0;
+
+    function registerHeadRefreshButton() {
+        if (window.__LAMPA_ANDROID_HEAD_REFRESH_REGISTERED__) return;
+
+        var lampa = window.Lampa;
+        var head = lampa && lampa.Head;
+        if (!window.AndroidJS || !head ||
+            typeof head.addIcon !== 'function' ||
+            typeof head.render !== 'function' ||
+            !head.render()) {
+            if (refreshButtonAttempts++ < 120) {
+                window.setTimeout(registerHeadRefreshButton, 250);
+            }
+            return;
+        }
+
+        var icon = '<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">' +
+            '<path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4V1L7 6l5 5V7a5 5 0 1 1-4.9 6H5.08A7 7 0 1 0 17.65 6.35Z"/>' +
+            '</svg>';
+
+        var button = head.addIcon(icon, function () {
+            window.location.reload();
+        });
+
+        if (!button || typeof button.attr !== 'function') {
+            if (refreshButtonAttempts++ < 120) {
+                window.setTimeout(registerHeadRefreshButton, 250);
+            }
+            return;
+        }
+
+        button
+            .addClass('jacket-lampa-refresh')
+            .attr('title', 'Перезагрузить Lampa')
+            .attr('aria-label', 'Перезагрузить Lampa');
+
+        window.__LAMPA_ANDROID_HEAD_REFRESH_REGISTERED__ = true;
+    }
+
     function loadLampacPlugin() {
         if (window.__LAMPA_LAMPAC_PLUGIN_LOADED__) {
             enforceDisabledCommunityFeatures();
@@ -231,6 +273,7 @@
     observePlayer();
     registerLampacSettings();
     registerAdditionalSettings();
+    registerHeadRefreshButton();
 
     window.addEventListener('beforeunload', function () {
         if (retryTimer) window.clearTimeout(retryTimer);
