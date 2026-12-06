@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { Script } from "node:vm";
 import { cp, mkdir, readFile, readdir, rm, writeFile, copyFile } from "node:fs/promises";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -218,6 +219,36 @@ const indexPath = path.join(outputRoot, "index.html");
 let html = await readFile(indexPath, "utf8");
 html = html.replace("http://www.youtube.com/iframe_api", "https://www.youtube.com/iframe_api");
 
+function validateInlineJavaScript(html, sourceName) {
+  const classicTypes = new Set([
+    "text/javascript",
+    "application/javascript",
+    "text/ecmascript",
+    "application/ecmascript"
+  ]);
+  let validated = 0;
+  const scriptPattern = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi;
+  for (const match of html.matchAll(scriptPattern)) {
+    const attributes = match[1] || "";
+    const typeMatch = /\\btype\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(attributes);
+    const type = (typeMatch?.[1] || typeMatch?.[2] || typeMatch?.[3] || "").trim().toLowerCase();
+    if (type && !classicTypes.has(type)) continue;
+
+    const source = match[2] || "";
+    if (!source.trim()) continue;
+    validated += 1;
+    try {
+      new Script(source, { filename: sourceName + "#inline-script-" + validated });
+    } catch (error) {
+      throw new Error(
+        sourceName + " contains invalid inline JavaScript in script #" +
+        validated + ": " + (error && error.message ? error.message : String(error))
+      );
+    }
+  }
+  return validated;
+}
+
 const appScriptTag = '<script src="app.js"></script>';
 if (!html.includes(appScriptTag)) {
   throw new Error("The upstream Lampa index no longer has the expected app.js entry point");
@@ -268,6 +299,8 @@ const bridgeScript = [
   '<script src="plugins/modification.js"></script>'
 ].join("\n");
 html = html.replace(appScriptTag, bootDiagnosticsScript + "\n" + appScriptTag + "\n" + bridgeScript);
+const validatedInlineScripts = validateInlineJavaScript(html, "generated Lampa index.html");
+console.log("[Lampa boot diagnostics] validated inline JavaScript blocks:", validatedInlineScripts);
 await writeFile(indexPath, html, "utf8");
 
 const modificationSource = path.join(repoRoot, "lampa-android", "modification.js");
