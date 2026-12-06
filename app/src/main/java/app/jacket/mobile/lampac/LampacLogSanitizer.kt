@@ -10,7 +10,12 @@ package app.jacket.mobile.lampac
 internal object LampacLogSanitizer {
     // PRoot writes ANSI colour sequences; strip both the ESC-prefixed form and
     // the bracket-only fragments left by Android terminal/log sanitisation.
-    private val ansiControl = Regex("""(?:\x1B|\x9B)?\[[0-?]*[ -/]*[@-~]""")
+    // Strip real ESC/CSI sequences and bracket-only numeric ANSI fragments.
+    // An optional ESC also matches ordinary labels such as [LampaBoot], deleting
+    // their first two characters from runtime diagnostics.
+    private val ansiControl = Regex(
+        """\\x1B\\[[0-?]*[ -/]*[@-~]|\\x9B[0-?]*[ -/]*[@-~]|\\[(?:\\??[0-9;]*)(?:[A-Za-z])"""
+    )
     private val bearerCredential = Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+""")
     private val cookieHeader = Regex("""(?i)\b(?:cookie|set-cookie)\s*:\s*[^\r\n]*""")
     private val credentialAssignment = Regex(
