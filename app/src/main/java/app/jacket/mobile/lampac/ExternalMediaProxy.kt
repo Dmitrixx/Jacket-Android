@@ -230,6 +230,7 @@ internal class ExternalMediaProxyServer(
         var responseStarted = false
         var mediaBytesSent = 0L
         var mediaStreamStartedAtMs = 0L
+        var relayStage = "подключение к Lampac"
         try {
             upstream.tcpNoDelay = true
             upstream.connect(
@@ -279,6 +280,7 @@ internal class ExternalMediaProxyServer(
             upstreamOutput.write("\r\n".toByteArray(StandardCharsets.ISO_8859_1))
             upstreamOutput.flush()
 
+            relayStage = "чтение HTTP-статуса Lampac"
             val statusLine = readLine(upstreamInput, MAX_HEADER_LINE_BYTES)
                 ?: throw IOException("Lampac закрыл соединение без HTTP-ответа")
             val statusParts = statusLine.split(' ', limit = 3)
@@ -290,6 +292,7 @@ internal class ExternalMediaProxyServer(
             val status = statusParts[1].toIntOrNull()
                 ?: throw IOException("Некорректный HTTP-статус от Lampac")
 
+            relayStage = "чтение HTTP-заголовков Lampac"
             val responseHeaders = ArrayList<Pair<String, String>>()
             var totalHeaderBytes = statusLine.length
             var headerCount = 0
@@ -404,6 +407,7 @@ internal class ExternalMediaProxyServer(
                     )
                 }
 
+                relayStage = "передача манифеста внешнему плееру"
                 responseStarted = true
                 output.write("$statusLine\r\n".toByteArray(StandardCharsets.ISO_8859_1))
                 responseHeaders.forEach { (name, rawValue) ->
@@ -439,6 +443,7 @@ internal class ExternalMediaProxyServer(
 
             // Keep the origin's exact body framing for media segments. Raw socket
             // forwarding preserves chunked video bytes and Range responses.
+            relayStage = "передача HTTP-заголовков внешнему плееру"
             responseStarted = true
             output.write("$statusLine\r\n".toByteArray(StandardCharsets.ISO_8859_1))
             responseHeaders.forEach { (name, rawValue) ->
@@ -462,12 +467,15 @@ internal class ExternalMediaProxyServer(
                 var lastProgressLogAtMs = mediaStreamStartedAtMs
                 var firstByteLogged = false
                 while (true) {
+                    relayStage = "чтение данных TorrServer"
                     val count = upstreamInput.read(buffer)
                     if (count < 0) break
                     if (count == 0) continue
-                    mediaBytesSent += count
+
+                    relayStage = "передача данных внешнему плееру"
                     output.write(buffer, 0, count)
                     output.flush()
+                    mediaBytesSent += count
 
                     val nowMs = monotonicTimeMillis()
                     if (isTorrentMediaRoute && !firstByteLogged) {
@@ -494,7 +502,7 @@ internal class ExternalMediaProxyServer(
                         .coerceAtLeast(1L)
                     val averageKibPerSecond = mediaBytesSent * 1_000.0 / elapsedMs / 1024.0
                     LampacRuntimeState.appendLog(
-                        "Внешний плеер: соединение TorrServer закрыто, передано " +
+                        "Внешний плеер: TorrServer завершил HTTP-ответ; передано " +
                             "${formatMediaBytes(mediaBytesSent)}, средняя скорость " +
                             "${"%.0f".format(java.util.Locale.US, averageKibPerSecond)} КиБ/с."
                     )
@@ -508,8 +516,15 @@ internal class ExternalMediaProxyServer(
                 is SocketTimeoutException -> "тайм-аут"
                 is ConnectException -> "соединение отклонено"
                 is UnknownHostException -> "ошибка DNS"
+                is SocketException ->
+                    if (relayStage == "передача данных внешнему плееру") "плеер закрыл соединение"
+                    else "сокет разорван на стороне Lampac/TorrServer"
                 else -> error.javaClass.simpleName
             }
+            val exceptionDetail = error.message
+                ?.replace(Regex("\\s+"), " ")
+                ?.take(120)
+                .orEmpty()
             val streamTail = if (mediaBytesSent > 0L) {
                 " после ${formatMediaBytes(mediaBytesSent)} за " +
                     "${(monotonicTimeMillis() - mediaStreamStartedAtMs).coerceAtLeast(0L)} мс"
@@ -517,7 +532,10 @@ internal class ExternalMediaProxyServer(
                 ""
             }
             LampacRuntimeState.appendLog(
-                "Внешний плеер: ${mediaRouteLabel(rawPath)} — ошибка relay ($failure)$streamTail."
+                "Внешний плеер: ${mediaRouteLabel(rawPath)} — ошибка relay ($failure), " +
+                    "этап: $relayStage" +
+                    (if (exceptionDetail.isNotBlank()) ", причина: $exceptionDetail" else "") +
+                    "$streamTail."
             )
         } finally {
             runCatching { upstream.close() }
