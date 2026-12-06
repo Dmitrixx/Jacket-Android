@@ -124,13 +124,15 @@ class LampacTorrServerCompatibilityPatchesTest {
         val chmod = lines.indexOfFirst { it.contains("Bash.Comand") && it.contains("chmod") }
         val marker = lines.indexOf("File.WriteAllText(assetMarkerPath, desiredAssetMarker);")
         val successLog = lines.indexOfFirst { it.contains("TorrServer binary downloaded: {Asset}") }
-        val failureElse = lines.indexOf("else", successLog + 1)
+        val failureElse = (successLog + 1 until lines.size).firstOrNull { lines[it] == "else" } ?: -1
         assertTrue("chmod, marker and success log must remain inside the success branch",
             chmod > successIf && marker > chmod && successLog > marker && failureElse > successLog)
         assertEquals("}", lines[failureElse - 1])
         assertEquals("{", lines[failureElse + 1])
         val failureLog = lines.indexOfFirst { it.contains("TorrServer binary download failed: {Asset}") }
-        val cleanup = lines.indexOfFirst { it.contains("Bash.Comand") && it.contains("rm -f") && it !in lines.indices.take(chmod + 1) }
+        val cleanup = (failureElse + 1 until lines.size).firstOrNull {
+            lines[it].contains("Bash.Comand") && lines[it].contains("rm -f")
+        } ?: -1
         assertTrue("Failure log and cleanup must remain inside the else branch",
             failureLog > failureElse && cleanup > failureLog)
         assertTrue("Failure branch must be closed", lines.drop(cleanup + 1).takeWhile { it.isBlank() }.isEmpty() &&
