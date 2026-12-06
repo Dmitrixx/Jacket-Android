@@ -258,16 +258,62 @@ internal object LampacProviderCompatibilityPatches {
         return SourcePatchResult(restored, errors)
     }
 
-    private fun replaceViewportBlock(source: String): String =
-        replaceRequiredBlock(
+    private fun replaceViewportBlock(source: String): String {
+        val originalCount = source.windowed(ORIGINAL_VIEWPORT.length, step = 1).count { it == ORIGINAL_VIEWPORT }
+        val patchedCount = source.windowed(PATCHED_VIEWPORT.length, step = 1).count { it == PATCHED_VIEWPORT }
+        require(!(originalCount > 0 && patchedCount > 0)) {
+            "Исходник Aladin содержит одновременно старый и исправленный блок: viewporti parser."
+        }
+        require(originalCount <= 1 && patchedCount <= 1) {
+            "В исходнике Aladin изменилось количество блоков: viewporti parser."
+        }
+        if (patchedCount == 1) return source
+        if (originalCount == 1) return source.replace(ORIGINAL_VIEWPORT, PATCHED_VIEWPORT)
+
+        // Some module mirrors rewrite the local Match variable and formatting
+        // enough that matching its declaration is brittle. Bound this parser
+        // region by the HTML null check and the next declaration that contains
+        // the fileList marker, then replace only the viewporti extraction.
+        val htmlGuardPattern = Regex(
+            """(?m)^(?<indent>[ \t]*)if\s*\(\s*string\.IsNullOrEmpty\(html\)\s*\)\s*(?:\{\s*return\s+null\s*;\s*\}|return\s+null\s*;)"""
+        )
+        val guards = htmlGuardPattern.findAll(source).toList()
+        if (guards.size == 1) {
+            val guard = guards.single()
+            val fileListIndex = source.indexOf("fileList", guard.range.last + 1)
+            if (fileListIndex >= 0) {
+                val afterGuard = guard.range.last + 1
+                val declarations = Regex(
+                    """(?m)^[ \t]*(?:var|[A-Za-z_][\w.<>?,]*)\s+\w+\s*="""
+                ).findAll(source.substring(afterGuard, fileListIndex)).toList()
+                val fileListDeclaration = declarations.lastOrNull()
+                if (fileListDeclaration != null) {
+                    val blockStart = afterGuard
+                    val blockEnd = afterGuard + fileListDeclaration.range.first
+                    val oldRegion = source.substring(blockStart, blockEnd)
+                    if (oldRegion.contains("viewporti", ignoreCase = true)) {
+                        val indent = guard.groups["indent"]?.value.orEmpty()
+                        val replacement = "\n" + PATCHED_VIEWPORT.lineSequence()
+                            .joinToString("\n") { line ->
+                                if (line.isEmpty()) line else indent + line.trimStart()
+                            } + "\n"
+                        return source.replaceRange(blockStart, blockEnd, replacement)
+                    }
+                }
+            }
+        }
+
+        val fallbackPattern = Regex(
+            """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+(?<matchVar>\w+)\s*=[\s\S]*?\bviewporti\b[\s\S]*?^[ \t]*(?:string|var)\s+viewporti\s*=\s*\k<matchVar>\s*\.\s*Groups\[\s*1\s*]\s*\.\s*Value\s*;"""
+        )
+        return replaceRequiredBlock(
             source,
             ORIGINAL_VIEWPORT,
             PATCHED_VIEWPORT,
             "viewporti parser",
-            Regex(
-                """(?ms)^(?<indent>[ \t]*)(?:var|[\w.<>]+)\s+(?<matchVar>\w+)\s*=[\s\S]*?\bviewporti\b[\s\S]*?^[ \t]*string\s+viewporti\s*=\s*\k<matchVar>\s*\.\s*Groups\[\s*1\s*]\s*\.\s*Value\s*;"""
-            )
+            fallbackPattern
         )
+    }
 
     private fun replaceFileListBlock(source: String): String =
         replaceRequiredBlock(
