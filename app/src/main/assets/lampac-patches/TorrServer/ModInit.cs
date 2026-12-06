@@ -171,6 +171,13 @@ public class ModInit : IModuleLoaded
                     );
                     Log.Information("TorrServer Android ARM32 asset selected: {Asset}", Path.GetFileName(downloadUrl));
                 }
+                Log.Information(
+                    "TorrServer asset decision: process={Architecture}, kernel={Kernel}, release={Release}, asset={Asset}",
+                    System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture,
+                    uname,
+                    conf.releases,
+                    Path.GetFileName(downloadUrl)
+                );
             }
             #endregion
 
