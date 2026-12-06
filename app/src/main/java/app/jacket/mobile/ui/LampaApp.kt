@@ -274,17 +274,6 @@ fun LampaApp(onExit: () -> Unit) {
             )
         }
 
-        Button(
-            onClick = {
-                webBootStatus = "Запрошена повторная загрузка Lampa"
-                webReloadRequest += 1
-            },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 14.dp)
-        ) {
-            Text("↻ Перезагрузить Lampa")
-        }
 
     }
 
