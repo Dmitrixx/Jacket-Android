@@ -132,6 +132,7 @@ public class ModInit : IModuleLoaded
             else
             {
                 string uname = (await Bash.ComandAsync("uname -m")) ?? string.Empty;
+                bool androidArm32Asset = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm;
                 string arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
 {
     System.Runtime.InteropServices.Architecture.X64 => "amd64",
@@ -155,6 +156,20 @@ public class ModInit : IModuleLoaded
                 else
                 {
                     downloadUrl += $"TorrServer-linux-{arch}";
+                }
+
+                // The projector runs a 32-bit Android userspace on an ARMv8 kernel.
+                // Use YouROK's Android ARMv7 build for supported MatriX releases;
+                // /system and its Bionic linker are exposed inside this PRoot by pr-cli.
+                if (androidArm32Asset &&
+                    (conf.releases == "latest" || targetVersion >= new Version(141, 10)))
+                {
+                    downloadUrl = downloadUrl.Replace(
+                        "TorrServer-linux-arm7",
+                        "TorrServer-android-arm7",
+                        StringComparison.Ordinal
+                    );
+                    Log.Information("TorrServer Android ARM32 asset selected: {Asset}", Path.GetFileName(downloadUrl));
                 }
             }
             #endregion
