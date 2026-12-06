@@ -17,6 +17,23 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
     private const val PIDTOR_SEARCH_NEW =
         "var root = await Http.Get<RootObject>(uri, timeoutSeconds: 15, textJson: true);"
 
+    // A failed upstream request may deserialize as null. Do not cache that as a
+    // successful empty search for 40 minutes; only a valid Results: [] is empty.
+    private const val PIDTOR_EMPTY_RESULTS_OLD = """            if (root?.Results == null || root.Results.Length == 0)
+                return e.Success(new List<Torrent>());"""
+    private const val PIDTOR_EMPTY_RESULTS_NEW = """            if (root == null)
+            {
+                Serilog.Log.Warning("PidTor: JacRed returned no valid response; not caching it as an empty search.");
+                return e.Fail("jacred:response");
+            }
+            if (root.Results == null)
+            {
+                Serilog.Log.Warning("PidTor: JacRed response has no Results array; not caching it as an empty search.");
+                return e.Fail("jacred:results");
+            }
+            if (root.Results.Length == 0)
+                return e.Success(new List<Torrent>());"""
+
     private const val PIDTOR_ADD_PUBLIC_OLD = "timeoutSeconds: 15, headers: ts.header"
     private const val PIDTOR_ADD_PUBLIC_NEW = "timeoutSeconds: 30, headers: ts.header"
     private val PIDTOR_ADD_AUTH_OLD = Regex(
@@ -141,6 +158,13 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
             1
         )
         result = replaceExact(result, PIDTOR_SEARCH_OLD, PIDTOR_SEARCH_NEW, "JacRed search timeout", 1)
+        result = replaceExact(
+            result,
+            PIDTOR_EMPTY_RESULTS_OLD,
+            PIDTOR_EMPTY_RESULTS_NEW,
+            "JacRed failed-response cache handling",
+            1
+        )
         result = replaceExact(result, PIDTOR_STAT_OLD, PIDTOR_STAT_NEW, "TorrServer stat timeout", 1)
         result = replaceExact(result, PIDTOR_HLS_OLD, PIDTOR_HLS_NEW, "HLS manifest timeout", 2)
         return result
