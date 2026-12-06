@@ -44,6 +44,44 @@ class LampacProviderCompatibilityPatchesTest {
     ).joinToString("\n")
 
     @Test
+    fun replacesRealAladinHtmlParsingRegionAsOneScope() {
+        val realisticSource = listOf(
+            "namespace Aladin;",
+            "class AladinController {",
+            "    async Task ResolveBnsiStream() {",
+            "        string playerUrl = \"https://example.invalid/\";",
+            "        var playerHeaders = new System.Collections.Generic.List<string>();",
+            "        string html = await httpHydra.Get(playerUrl, safety: true, addheaders: playerHeaders);",
+            oldViewport,
+            oldFileList,
+            "        string actId = null;",
+            "        try",
+            "        {",
+            oldRawJson,
+            "        }",
+            "    }",
+            "    void Build() { $oldCall; }",
+            "}"
+        ).joinToString("\\n")
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(realisticSource)
+        val declarationCount = Regex("""(?m)^\\s*var\\s+flMatch\\s*=""").findAll(patched).count()
+        val usePosition = patched.indexOf("flMatch.Groups[\"json\"]")
+        val declarationPosition = patched.indexOf("var flMatch =")
+
+        assertTrue(patched.contains("// Jacket Android: viewporti and fileList parser are replaced as one scope"))
+        assertEquals(1, declarationCount)
+        assertTrue(declarationPosition >= 0)
+        assertTrue(usePosition > declarationPosition)
+        assertFalse(patched.contains("var vpMatch"))
+        assertFalse(patched.contains("fileList\\\\s*=\\\\s*JSON\\\\.parse\\\\('"))
+        assertEquals(
+            patched,
+            LampacProviderCompatibilityPatches.patchAladinControllerSource(patched)
+        )
+    }
+
+    @Test
     fun changesAladinToCompactProxyKeysAndFlexiblePlayerMarkupParsing() {
         val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
 
