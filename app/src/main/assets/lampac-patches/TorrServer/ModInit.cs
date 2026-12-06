@@ -112,6 +112,16 @@ public class ModInit : IModuleLoaded
 
         ThreadPool.QueueUserWorkItem(async _ =>
         {
+            bool requireAndroidArm32Asset =
+                System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm &&
+                (conf.releases == "latest" || targetVersion >= new Version(141, 10));
+            Log.Information(
+                "TorrServer startup probe: process={Architecture}, release={Release}, AndroidARM32Required={Required}",
+                System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture,
+                conf.releases,
+                requireAndroidArm32Asset
+            );
+
             #region downloadUrl
             string downloadUrl;
             if (Environment.OSVersion.Platform == PlatformID.Win32NT)
@@ -301,6 +311,40 @@ public class ModInit : IModuleLoaded
             }
             #endregion
 
+            // Never pass a Linux ARMHF ET_EXEC (or another non-Android ELF) to
+            // the Android ARM32 PRoot loader. Validate the exact Bionic PIE
+            // interpreter immediately before Process.Start, then redownload once.
+            if (requireAndroidArm32Asset)
+            {
+                bool androidBinaryValid = File.Exists(tspath) && IsAndroidArm32Binary(tspath);
+                if (!androidBinaryValid)
+                {
+                    Log.Error(
+                        "TorrServer ARM32 binary rejected before launch; removing invalid file and retrying Android asset: {Asset}",
+                        Path.GetFileName(downloadUrl)
+                    );
+                    if (File.Exists(tspath))
+                        File.Delete(tspath);
+                    string assetMarkerPath = Path.Combine(homedir, ".lampa-torrserver-asset");
+                    if (File.Exists(assetMarkerPath))
+                        File.Delete(assetMarkerPath);
+                    await install();
+                    androidBinaryValid = File.Exists(tspath) && IsAndroidArm32Binary(tspath);
+                }
+
+                if (!androidBinaryValid)
+                {
+                    Log.Error(
+                        "TorrServer was not started: no valid Android ARM32 PIE with /system/bin/linker was downloaded."
+                    );
+                    return;
+                }
+
+                Log.Information(
+                    "TorrServer Android ARM32 ELF verified: ELF32/ET_DYN/EM_ARM, interpreter=/system/bin/linker."
+                );
+            }
+
             while (!IsShutdown && File.Exists(tspath))
             {
                 if (!CoreInit.Win32NT)
@@ -339,6 +383,78 @@ public class ModInit : IModuleLoaded
         });
     }
     #endregion
+
+    /// <summary>
+    /// Accept only YouROK's Android ARM32 PIE. Linux ARMHF ET_EXEC has the same
+    /// ELF class and machine but no Bionic interpreter and crashes this PRoot loader.
+    /// </summary>
+    static bool IsAndroidArm32Binary(string path)
+    {
+        try
+        {
+            using (var stream = File.OpenRead(path))
+            using (var reader = new BinaryReader(stream))
+            {
+                if (stream.Length < 52)
+                    return false;
+
+                byte[] ident = reader.ReadBytes(16);
+                if (ident.Length != 16 ||
+                    ident[0] != 0x7f ||
+                    ident[1] != (byte)'E' ||
+                    ident[2] != (byte)'L' ||
+                    ident[3] != (byte)'F' ||
+                    ident[4] != 1 || // ELF32
+                    ident[5] != 1)   // little-endian
+                    return false;
+
+                stream.Position = 16;
+                ushort elfType = reader.ReadUInt16();
+                ushort machine = reader.ReadUInt16();
+                stream.Position = 28;
+                uint programHeaderOffset = reader.ReadUInt32();
+                stream.Position = 42;
+                ushort programHeaderSize = reader.ReadUInt16();
+                ushort programHeaderCount = reader.ReadUInt16();
+
+                if (elfType != 3 || machine != 40 ||
+                    programHeaderSize < 32 ||
+                    programHeaderCount == 0 || programHeaderCount > 512 ||
+                    programHeaderOffset > (ulong)stream.Length)
+                    return false;
+
+                for (int index = 0; index < programHeaderCount; index++)
+                {
+                    long entryOffset = (long)programHeaderOffset + (long)index * programHeaderSize;
+                    if (entryOffset < 0 || entryOffset > stream.Length - 32)
+                        return false;
+
+                    stream.Position = entryOffset;
+                    uint segmentType = reader.ReadUInt32();
+                    uint interpreterOffset = reader.ReadUInt32();
+                    stream.Position = entryOffset + 16;
+                    uint interpreterSize = reader.ReadUInt32();
+
+                    if (segmentType != 3 || interpreterSize == 0 || interpreterSize > 256 ||
+                        interpreterOffset > stream.Length - (long)interpreterSize)
+                        continue;
+
+                    stream.Position = interpreterOffset;
+                    string interpreter = System.Text.Encoding.ASCII
+                        .GetString(reader.ReadBytes((int)interpreterSize))
+                        .TrimEnd('\\0');
+                    if (interpreter == "/system/bin/linker")
+                        return true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "TorrServer Android ARM32 ELF validation failed");
+        }
+
+        return false;
+    }
 
     #region Dispose
     public void Dispose()
