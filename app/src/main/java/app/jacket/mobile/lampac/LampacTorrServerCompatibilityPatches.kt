@@ -602,7 +602,7 @@ internal object LampacTorrServerCompatibilityPatches {
 
         val chmodIndex = linuxLines.indexOfFirst { isTorrServerCommand(it, "chmod") }
         if (chmodIndex < 0) return source
-        val ifLinePattern = Regex("""^([ \t]*)if[ \t]*\([ \t]*\w+[ \t]*\)[ \t]*$""")
+        val ifLinePattern = Regex("""^([ \t]*)if[ \t]*\([ \t]*(\w+)[ \t]*\)[ \t]*$""")
         // Bind the condition to the chmod statement itself. The install
         // method has other unbraced if-statements and a nested GStreamer
         // fallback; selecting the nearest generic if can corrupt those blocks
@@ -620,11 +620,16 @@ internal object LampacTorrServerCompatibilityPatches {
             } ?: return@lastOrNull false
             isTorrServerCommand(linuxLines[command], "chmod")
         } ?: return source
-        var elseIndex = (chmodIndex + 1 until linuxLines.size)
-            .firstOrNull { linuxLines[it].trim() == "else" }
+        val conditionMatch = ifLinePattern.matchEntire(linuxLines[ifIndex].trimEnd('\r'))
             ?: return source
-        val ifIndent = ifLinePattern.find(linuxLines[ifIndex].trimEnd('\r'))
-            ?.groups?.get(1)?.value.orEmpty()
+        val conditionVariable = conditionMatch.groups[2]?.value ?: return source
+        var elseIndex = (chmodIndex + 1 until linuxLines.size)
+            .firstOrNull { index ->
+                linuxLines[index].trim() == "else" &&
+                    linuxLines[index].takeWhile { it == ' ' || it == '\t' } == conditionMatch.groups[1]?.value.orEmpty()
+            }
+            ?: return source
+        val ifIndent = conditionMatch.groups[1]?.value.orEmpty()
 
         // Wrap every statement in the success branch, not just chmod.
         if (ifIndex + 1 < linuxLines.size && linuxLines[ifIndex + 1].trim() != "{") {
@@ -644,6 +649,11 @@ internal object LampacTorrServerCompatibilityPatches {
                 ?: return source
             linuxLines.add(removeIndex + 1, elseIndent + "}")
         }
+
+        // Avoid a dangling else token in community ModInit.cs variants. The
+        // failure arm is equivalent as an independent test of the same bool.
+        val elseIndent = linuxLines[elseIndex].takeWhile { it == ' ' || it == '\t' }
+        linuxLines[elseIndex] = elseIndent + "if (!" + conditionVariable + ")"
 
         val repaired = (lines.take(regionStartLine) + linuxLines).joinToString("\n")
         return if (lineEnding == "\n") repaired else repaired.replace("\n", lineEnding)
