@@ -2,6 +2,7 @@ package app.jacket.mobile.lampac
 
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.json.JSONObject
@@ -799,9 +800,83 @@ internal object LampacTorrServerCompatibilityPatches {
             ((header[19].toInt() and 0xff) shl 8)
 
         return when (architecture) {
-            LampacRuntimeArchitecture.ARM32 -> elfClass == 1 && machine == ELF_MACHINE_ARM
+            // Android ARM32 uses the Bionic dynamic linker. A Linux ARMHF ET_EXEC
+            // binary has the same ELF class/machine but no Android PT_INTERP and
+            // is the exact format that crashes this projector's PRoot loader.
+            LampacRuntimeArchitecture.ARM32 ->
+                elfClass == 1 && machine == ELF_MACHINE_ARM && hasAndroidArm32Interpreter(file)
             LampacRuntimeArchitecture.ARM64 -> elfClass == 2 && machine == ELF_MACHINE_AARCH64
         }
+    }
+
+    private fun hasAndroidArm32Interpreter(file: File): Boolean {
+        return try {
+            RandomAccessFile(file, "r").use { elf ->
+                if (elf.length() < ELF32_HEADER_SIZE) {
+                    false
+                } else {
+                    elf.seek(16)
+                    val elfType = readUnsignedShortLe(elf)
+                    elf.seek(28)
+                    val programHeaderOffset = readUnsignedIntLe(elf)
+                    elf.seek(42)
+                    val programHeaderEntrySize = readUnsignedShortLe(elf)
+                    val programHeaderCount = readUnsignedShortLe(elf)
+
+                    if (elfType != ELF_TYPE_DYN ||
+                        programHeaderEntrySize < ELF32_PROGRAM_HEADER_SIZE ||
+                        programHeaderCount !in 1..ELF32_MAX_PROGRAM_HEADERS ||
+                        programHeaderOffset > elf.length()
+                    ) {
+                        false
+                    } else {
+                        var foundAndroidInterpreter = false
+                        var index = 0
+                        while (index < programHeaderCount && !foundAndroidInterpreter) {
+                            val entryOffset = programHeaderOffset +
+                                index.toLong() * programHeaderEntrySize.toLong()
+                            if (entryOffset > elf.length() - ELF32_PROGRAM_HEADER_SIZE) {
+                                break
+                            }
+                            elf.seek(entryOffset)
+                            val segmentType = readUnsignedIntLe(elf)
+                            val interpreterOffset = readUnsignedIntLe(elf)
+                            elf.seek(entryOffset + 16L)
+                            val interpreterSize = readUnsignedIntLe(elf)
+
+                            if (segmentType == ELF_PT_INTERP &&
+                                interpreterSize in 1L..ELF32_MAX_INTERPRETER_BYTES &&
+                                interpreterOffset <= elf.length() - interpreterSize
+                            ) {
+                                val bytes = ByteArray(interpreterSize.toInt())
+                                elf.seek(interpreterOffset)
+                                elf.readFully(bytes)
+                                val interpreter = String(bytes, Charsets.US_ASCII).trimEnd('\u0000')
+                                foundAndroidInterpreter = interpreter == ANDROID_ARM32_LINKER
+                            }
+                            index++
+                        }
+                        foundAndroidInterpreter
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readUnsignedShortLe(input: RandomAccessFile): Int {
+        val low = input.readUnsignedByte()
+        val high = input.readUnsignedByte()
+        return low or (high shl 8)
+    }
+
+    private fun readUnsignedIntLe(input: RandomAccessFile): Long {
+        val b0 = input.readUnsignedByte().toLong()
+        val b1 = input.readUnsignedByte().toLong()
+        val b2 = input.readUnsignedByte().toLong()
+        val b3 = input.readUnsignedByte().toLong()
+        return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
     }
 
     private fun writeAtomically(target: File, content: String) {
@@ -827,4 +902,11 @@ internal object LampacTorrServerCompatibilityPatches {
 
     private const val ELF_MACHINE_ARM = 40
     private const val ELF_MACHINE_AARCH64 = 183
+    private const val ELF_TYPE_DYN = 3
+    private const val ELF_PT_INTERP = 3L
+    private const val ELF32_HEADER_SIZE = 52L
+    private const val ELF32_PROGRAM_HEADER_SIZE = 32L
+    private const val ELF32_MAX_PROGRAM_HEADERS = 512
+    private const val ELF32_MAX_INTERPRETER_BYTES = 256L
+    private const val ANDROID_ARM32_LINKER = "/system/bin/linker"
 }
