@@ -21,7 +21,13 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         """hls_manifest_timeout: (int)TimeSpan.FromSeconds(60).TotalMilliseconds""",
         """            torrents = movies.ToList();
 
-            return e.Success(torrents);"""
+            return e.Success(torrents);""",
+        """string tracker = torrent.Tracker;""",
+        """if (tracker == "selezen")""",
+        """string mediainfo = torrent.info.sizeName ?? string.Empty;""",
+        """var voices = torrent.info.voices;""",
+        """if (torrent.Tracker.ToLower() == "lostfilm")""",
+        """else if (torrent.Tracker.ToLower() == "toloka")"""
     ).joinToString("\n")
 
     private fun torrServerSource(): String =
@@ -33,6 +39,12 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
 
         assertTrue(patched.contains("""init.redapi = "https://jac.black";"""))
         assertTrue(patched.contains("PidTor: JacRed returned"))
+        assertTrue(patched.contains("string tracker = torrent.Tracker ?? string.Empty;"))
+        assertTrue(patched.contains("""string.Equals(tracker, "selezen", StringComparison.OrdinalIgnoreCase)"""))
+        assertTrue(patched.contains("string mediainfo = torrent.info?.sizeName ?? string.Empty;"))
+        assertTrue(patched.contains("var voices = torrent.info?.voices;"))
+        assertTrue(patched.contains("""string.Equals(tracker, "lostfilm", StringComparison.OrdinalIgnoreCase)"""))
+        assertTrue(patched.contains("""string.Equals(tracker, "toloka", StringComparison.OrdinalIgnoreCase)"""))
         assertTrue(patched.contains("timeoutSeconds: 15, textJson: true"))
         assertTrue(patched.contains("if (root == null)"))
         assertTrue(patched.contains("return e.Fail(\"jacred:response\")"))
