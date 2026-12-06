@@ -208,12 +208,30 @@ fun LampaWebViewScreen(
                         onBootStatus("Lampa: документ загружен, ожидается инициализация JavaScript")
                         LampacRuntimeState.appendLog("Lampa WebView: главный документ загружен; проверяем состояние загрузчика.")
                         view?.evaluateJavascript(
-                            "(function(){var s=document.querySelector('.lp-status');var p=document.querySelector('.lp-step');return JSON.stringify({appready:!!window.appready,prepared:!!window.prepared_app,step:p?p.textContent:'',status:s?s.textContent:'',welcome:!!document.querySelector('.welcome'),innerWidth:window.innerWidth,innerHeight:window.innerHeight,clientWidth:document.documentElement?document.documentElement.clientWidth:0,clientHeight:document.documentElement?document.documentElement.clientHeight:0,screenWidth:window.screen?window.screen.width:0,screenHeight:window.screen?window.screen.height:0,hasLampa:!!window.Lampa,hasListener:!!(window.Lampa&&window.Lampa.Listener),hasAndroidJS:!!window.AndroidJS,userAgent:(navigator.userAgent||'').slice(-100)});})()"
+                            "(function(){var s=document.querySelector('.lp-status');var p=document.querySelector('.lp-step');var root=document.documentElement;var body=document.body;return JSON.stringify({appready:!!window.appready,prepared:!!window.prepared_app,step:p?p.textContent:'',status:s?s.textContent:'',welcome:!!document.querySelector('.welcome'),innerWidth:window.innerWidth,innerHeight:window.innerHeight,clientWidth:root?root.clientWidth:0,clientHeight:root?root.clientHeight:0,rootRectHeight:root?root.getBoundingClientRect().height:0,bodyRectHeight:body?body.getBoundingClientRect().height:0,visualHeight:window.visualViewport?window.visualViewport.height:0,screenWidth:window.screen?window.screen.width:0,screenHeight:window.screen.height:0,hasLampa:!!window.Lampa,hasListener:!!(window.Lampa&&window.Lampa.Listener),hasAndroidJS:!!window.AndroidJS,readyState:document.readyState,userAgent:(navigator.userAgent||'').slice(-100)});})()"
                         ) { snapshot ->
                             if (!snapshot.isNullOrBlank() && snapshot != "null") {
                                 LampacRuntimeState.appendLog("Lampa JS boot snapshot: $snapshot")
                             }
                         }
+
+                        // Lampa sets both flags after its own UI bootstrap. Read
+                        // them directly instead of relying on a bounded, rolling log.
+                        val readyView = view
+                        readyView?.postDelayed({
+                            if (readyView.url?.startsWith("$LAMPA_ORIGIN/") == true) {
+                                readyView.evaluateJavascript(
+                                    "Boolean(window.appready === true && window.prepared_app === true)"
+                                ) { result ->
+                                    if (result?.trim() == "true" || result?.trim() == "\\"true\\"") {
+                                        onBootStatus("Lampa готова")
+                                        LampacRuntimeState.appendLog(
+                                            "Lampa WebView: JavaScript подтвердил appready=true и prepared_app=true."
+                                        )
+                                    }
+                                }
+                            }
+                        }, 300)
                     }
                 }
 
