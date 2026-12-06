@@ -310,11 +310,11 @@ class LampacRuntimeService : Service() {
                 when {
                     report.updatedFiles > 0 ->
                         LampacRuntimeState.appendLog(
-                            "TorrServer: исправлен выбор бинарника по архитектуре процесса .NET, а не ядра Android."
+                            "TorrServer: для ARM32 Android выбран нативный TorrServer-android-arm7; ABI определяется по процессу .NET."
                         )
                     report.alreadyPatchedFiles > 0 ->
                         LampacRuntimeState.appendLog(
-                            "TorrServer: выбор бинарника по архитектуре процесса уже исправлен."
+                            "TorrServer: выбор Android ARMv7-сборки для ARM32 и определение ABI уже настроены."
                         )
                     report.filesFound == 0 ->
                         LampacRuntimeState.appendLog(
@@ -611,7 +611,7 @@ class LampacRuntimeService : Service() {
             if (postStartupTorrServerPatch.unrecognizedFiles > 0) {
                 LampacRuntimeState.appendLog(
                     "TorrServer: после обновления модулей исходник не распознан; " +
-                        "маркер версии/GStreamer не применён."
+                        "выбор нативного Android ARMv7-бинарника не подтверждён."
                 )
             }
             postStartupTorrServerPatch.patchErrors.take(3).forEach { error ->
@@ -628,7 +628,7 @@ class LampacRuntimeService : Service() {
                 }
                 if (torrServerSourceChanged) {
                     LampacRuntimeState.appendLog(
-                        "TorrServer: исходник обновлён репозиторием; применяем выбор ABI и маркер GStreamer."
+                        "TorrServer: исходник обновлён репозиторием; восстанавливаем выбор Android ARMv7 для ARM32 и ABI для остальных устройств."
                     )
                 }
                 if (compatibilityRestartAttempt >= 1) {
