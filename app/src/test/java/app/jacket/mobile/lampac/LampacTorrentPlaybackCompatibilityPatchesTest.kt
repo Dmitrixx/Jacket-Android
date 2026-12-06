@@ -10,6 +10,8 @@ import java.nio.file.Files
 class LampacTorrentPlaybackCompatibilityPatchesTest {
     private fun pidTorSource(): String = listOf(
         """var root = await Http.Get<RootObject>(uri, timeoutSeconds: 8, textJson: true);""",
+        """            if (root?.Results == null || root.Results.Length == 0)
+                return e.Success(new List<Torrent>());""",
         """string hash = await Http.Post(torrentsUri, payload, timeoutSeconds: 15, headers: ts.header);""",
         """var stat = await Http.Get<Stat>(streamUri, timeoutSeconds: 20, headers: ts.header);""",
         """hash = await Http.Post(authTorrentsUri, payload, timeoutSeconds: 15,
@@ -26,6 +28,12 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         val patched = LampacTorrentPlaybackCompatibilityPatches.patchPidTorController(pidTorSource())
 
         assertTrue(patched.contains("timeoutSeconds: 15, textJson: true"))
+        assertTrue(patched.contains("if (root == null)"))
+        assertTrue(patched.contains("return e.Fail(\"jacred:response\")"))
+        assertTrue(patched.contains("if (root.Results == null)"))
+        assertTrue(patched.contains("return e.Fail(\"jacred:results\")"))
+        assertTrue(patched.contains("if (root.Results.Length == 0)"))
+        assertTrue(patched.contains("return e.Success(new List<Torrent>())"))
         assertEquals(2, Regex("timeoutSeconds: 30,").findAll(patched).count())
         assertTrue(patched.contains("timeoutSeconds: 45, headers: ts.header"))
         assertEquals(
