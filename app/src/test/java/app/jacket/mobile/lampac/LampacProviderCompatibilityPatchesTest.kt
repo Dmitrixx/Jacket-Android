@@ -186,6 +186,29 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesViewportParserUsingStableHtmlFetchBoundary() {
+        val alternateViewport = """
+            string html = await httpHydra.Get(playerUrl, safety: true, addheaders: playerHeaders);
+            if (html == null) return null;
+            var changedMatch = html.IndexOf("viewporti", System.StringComparison.OrdinalIgnoreCase);
+            string viewporti = changedMatch >= 0 ? html.Substring(changedMatch) : null;
+        """.trimIndent()
+        val alternateSource = source(oldCall)
+            .replace(oldViewport, alternateViewport)
+            .replace(
+                "class AladinController {",
+                "class AladinController {\n        string playerUrl = \"https://example.invalid\";\n        var playerHeaders = new System.Collections.Generic.List<string>();"
+            )
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(alternateSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertTrue(patched.contains("RegexOptions.IgnoreCase"))
+        assertFalse(patched.contains("changedMatch"))
+        assertTrue(patched.contains("var flMatch"))
+    }
+
+    @Test
     fun patchIsIdempotent() {
         val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
