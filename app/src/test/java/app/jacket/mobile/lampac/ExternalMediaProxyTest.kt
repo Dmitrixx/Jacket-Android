@@ -14,6 +14,22 @@ import java.util.concurrent.atomic.AtomicReference
 
 class ExternalMediaProxyTest {
     @Test
+    fun classifiesBrokenPipeWhileWritingManifestAsPlayerDisconnect() {
+        assertEquals(
+            "плеер закрыл соединение",
+            externalMediaProxySocketFailure("передача манифеста внешнему плееру")
+        )
+        assertEquals(
+            "плеер закрыл соединение",
+            externalMediaProxySocketFailure("передача HTTP-заголовков внешнему плееру")
+        )
+        assertEquals(
+            "сокет разорван на стороне Lampac/TorrServer",
+            externalMediaProxySocketFailure("чтение данных TorrServer")
+        )
+    }
+
+    @Test
     fun rewritesOnlyEmbeddedLampacMediaUrls() {
         val local = "http://127.0.0.1:9118/ts/stream/heart.mkv?play"
         assertEquals(
