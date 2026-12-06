@@ -442,7 +442,7 @@ public class ModInit : IModuleLoaded
                     stream.Position = interpreterOffset;
                     string interpreter = System.Text.Encoding.ASCII
                         .GetString(reader.ReadBytes((int)interpreterSize))
-                        .TrimEnd('\\0');
+                        .TrimEnd('\0');
                     if (interpreter == "/system/bin/linker")
                         return true;
                 }
