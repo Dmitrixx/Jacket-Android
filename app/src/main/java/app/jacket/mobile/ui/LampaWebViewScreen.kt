@@ -257,8 +257,10 @@ fun LampaWebViewScreen(
                                     LampacRuntimeState.appendLog(
                                         "Lampa WebView: повреждённый веб-пакет отключён; повторная загрузка ресурсов из APK."
                                     )
-                                    view?.post {
-                                        view.loadUrl("$LAMPA_ORIGIN/app/index.html?bundled-fallback=1")
+                                    view?.let { fallbackWebView ->
+                                        fallbackWebView.post {
+                                            fallbackWebView.loadUrl("$LAMPA_ORIGIN/app/index.html?bundled-fallback=1")
+                                        }
                                     }
                                 }
                             }
