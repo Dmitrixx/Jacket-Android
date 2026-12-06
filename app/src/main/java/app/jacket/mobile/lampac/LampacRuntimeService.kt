@@ -331,7 +331,7 @@ class LampacRuntimeService : Service() {
                 }
                 if (report.incompatibleBinaryRemoved) {
                     LampacRuntimeState.appendLog(
-                        "TorrServer: удалён бинарник другой архитектуры; Lampac загрузит совместимую сборку заново."
+                        "TorrServer: удалён несовместимый ELF-бинарник; для ARM32 Android требуется /system/bin/linker."
                     )
                 }
             }.onFailure { error ->
@@ -620,7 +620,14 @@ class LampacRuntimeService : Service() {
 
             val aladinSourceChanged = postStartupPatch.updatedFiles > 0
             val torrServerSourceChanged = postStartupTorrServerPatch.updatedFiles > 0
-            if (aladinSourceChanged || torrServerSourceChanged || torrServerSettingsRestored) {
+            val torrServerBinaryRemoved = postStartupTorrServerPatch.incompatibleBinaryRemoved
+            if (torrServerBinaryRemoved) {
+                LampacRuntimeState.appendLog(
+                    "TorrServer: после синхронизации найден Linux ARM32 ELF без /system/bin/linker; " +
+                        "удалён старый бинарник, будет загружена Android ARMv7-сборка и выполнен перезапуск."
+                )
+            }
+            if (aladinSourceChanged || torrServerSourceChanged || torrServerSettingsRestored || torrServerBinaryRemoved) {
                 if (aladinSourceChanged) {
                     LampacRuntimeState.appendLog(
                         "Aladin: исходник обновлён репозиторием; применяем исправление после компиляции."
