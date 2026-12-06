@@ -40,6 +40,13 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         assertTrue(patched.contains("return e.Fail(\"jacred:results\")"))
         assertTrue(patched.contains("if (root.Results.Length == 0)"))
         assertTrue(patched.contains("return e.Success(new List<Torrent>())"))
+        assertTrue(patched.contains("""new { Host = "jac.black", ApiKey = "" }"""))
+        assertTrue(patched.contains("""new { Host = "jac.red", ApiKey = "" }"""))
+        assertTrue(patched.contains("""new { Host = "jacred.stream", ApiKey = "pp" }"""))
+        assertTrue(patched.contains("""new { Host = "jr.maxvol.pro", ApiKey = "" }"""))
+        assertTrue(patched.contains("publicHosts.Contains(primaryApiUri.Host, StringComparer.OrdinalIgnoreCase)"))
+        assertTrue(patched.contains("""fallbackQuery["apikey"] = mirror.ApiKey;"""))
+        assertTrue(patched.contains("search is retryable"))
         assertEquals(2, Regex("timeoutSeconds: 30,").findAll(patched).count())
         assertTrue(patched.contains("timeoutSeconds: 45, headers: ts.header"))
         assertEquals(
