@@ -18,7 +18,7 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         "var root = await Http.Get<RootObject>(uri, timeoutSeconds: 15, textJson: true);"
 
     private val PIDTOR_REDAPI_URI_PATTERN = Regex(
-        """(?m)^(?<indent>[ \\t]*)string uri = .*?/api/v2\\.0/indexers/all/results\\?title=.*;$"""
+        """(?m)^(?<indent>[ \t]*)string uri = .*?/api/v2\.0/indexers/all/results\?title=.*;$"""
     )
 
     private const val PIDTOR_RESULTS_OLD = """            torrents = movies.ToList();
@@ -222,9 +222,9 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
         }
         val indent = matches.single().groups["indent"]?.value.orEmpty()
         val insertion = buildString {
-            append(indent).append("if (string.IsNullOrWhiteSpace(init.redapi) ||\\n")
-            append(indent).append("    string.Equals(init.redapi.TrimEnd('/'), \\"http://jac.red\\", StringComparison.OrdinalIgnoreCase))\\n")
-            append(indent).append("    init.redapi = \\"https://jac.black\\";\\n")
+            append(indent).append("if (string.IsNullOrWhiteSpace(init.redapi) ||\n")
+            append(indent).append("    string.Equals(init.redapi.TrimEnd('/'), \"http://jac.red\", StringComparison.OrdinalIgnoreCase))\n")
+            append(indent).append("    init.redapi = \"https://jac.black\";\n")
         }
         return source.replaceRange(matches.single().range.first, matches.single().range.first, insertion)
     }
