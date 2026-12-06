@@ -17,6 +17,19 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
     private const val PIDTOR_SEARCH_NEW =
         "var root = await Http.Get<RootObject>(uri, timeoutSeconds: 15, textJson: true);"
 
+    private const val PIDTOR_TRACKER_OLD = "string tracker = torrent.Tracker;"
+    private const val PIDTOR_TRACKER_NEW = "string tracker = torrent.Tracker ?? string.Empty;"
+    private const val PIDTOR_SKIP_TRACKER_OLD = """if (tracker == "selezen")"""
+    private const val PIDTOR_SKIP_TRACKER_NEW = """if (string.Equals(tracker, "selezen", StringComparison.OrdinalIgnoreCase))"""
+    private const val PIDTOR_INFO_SIZE_OLD = "string mediainfo = torrent.info.sizeName ?? string.Empty;"
+    private const val PIDTOR_INFO_SIZE_NEW = "string mediainfo = torrent.info?.sizeName ?? string.Empty;"
+    private const val PIDTOR_INFO_VOICES_OLD = "var voices = torrent.info.voices;"
+    private const val PIDTOR_INFO_VOICES_NEW = "var voices = torrent.info?.voices;"
+    private const val PIDTOR_LOSTFILM_OLD = """if (torrent.Tracker.ToLower() == "lostfilm")"""
+    private const val PIDTOR_LOSTFILM_NEW = """if (string.Equals(tracker, "lostfilm", StringComparison.OrdinalIgnoreCase))"""
+    private const val PIDTOR_TOLOKA_OLD = """else if (torrent.Tracker.ToLower() == "toloka")"""
+    private const val PIDTOR_TOLOKA_NEW = """else if (string.Equals(tracker, "toloka", StringComparison.OrdinalIgnoreCase))"""
+
     private val PIDTOR_REDAPI_URI_PATTERN = Regex(
         """(?m)^(?<indent>[ \t]*)string uri = .*?/api/v2\.0/indexers/all/results\?title=.*;$"""
     )
@@ -295,6 +308,12 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
             1
         )
         result = replaceExact(result, PIDTOR_SEARCH_OLD, PIDTOR_SEARCH_NEW, "JacRed search timeout", 1)
+        result = replaceExact(result, PIDTOR_TRACKER_OLD, PIDTOR_TRACKER_NEW, "PidTor null tracker guard", 1)
+        result = replaceExact(result, PIDTOR_SKIP_TRACKER_OLD, PIDTOR_SKIP_TRACKER_NEW, "PidTor case-insensitive tracker check", 1)
+        result = replaceExact(result, PIDTOR_INFO_SIZE_OLD, PIDTOR_INFO_SIZE_NEW, "PidTor nullable info size guard", 1)
+        result = replaceExact(result, PIDTOR_INFO_VOICES_OLD, PIDTOR_INFO_VOICES_NEW, "PidTor nullable info voices guard", 1)
+        result = replaceExact(result, PIDTOR_LOSTFILM_OLD, PIDTOR_LOSTFILM_NEW, "PidTor LostFilm tracker guard", 1)
+        result = replaceExact(result, PIDTOR_TOLOKA_OLD, PIDTOR_TOLOKA_NEW, "PidTor Toloka tracker guard", 1)
         result = replaceExact(result, PIDTOR_RESULTS_OLD, PIDTOR_RESULTS_NEW, "PidTor filter diagnostics", 1)
         result = replaceExact(
             result,
