@@ -341,6 +341,54 @@ class LampacTorrServerCompatibilityPatchesTest {
     }
 
     @Test
+    fun removesCachedLinuxArm32EtExecEvenWhenTheCpuArchitectureMatches() {
+        val server = Files.createTempDirectory("lampac-torrserver-arm32-linux-elf").toFile()
+        try {
+            val modInit = File(server, "module/TorrServer/ModInit.cs")
+            assertTrue(modInit.parentFile!!.mkdirs())
+            modInit.writeText(fullSource(), Charsets.UTF_8)
+
+            val binary = File(server, "data/ts/TorrServer-linux")
+            assertTrue(binary.parentFile!!.mkdirs())
+            writeFakeElf(binary, elfClass = 1, machine = 40, elfType = 2)
+
+            val report = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM32
+            )
+
+            assertTrue(report.incompatibleBinaryRemoved)
+            assertFalse(binary.exists())
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun keepsNativeAndroidArm32PieWithBionicInterpreter() {
+        val server = Files.createTempDirectory("lampac-torrserver-arm32-android-elf").toFile()
+        try {
+            val modInit = File(server, "module/TorrServer/ModInit.cs")
+            assertTrue(modInit.parentFile!!.mkdirs())
+            modInit.writeText(fullSource(), Charsets.UTF_8)
+
+            val binary = File(server, "data/ts/TorrServer-linux")
+            assertTrue(binary.parentFile!!.mkdirs())
+            writeFakeAndroidArm32Elf(binary)
+
+            val report = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM32
+            )
+
+            assertFalse(report.incompatibleBinaryRemoved)
+            assertTrue(binary.isFile)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
     fun keepsCachedBinaryWhenElfMatchesRuntimeArchitecture() {
         val server = Files.createTempDirectory("lampac-torrserver-arm64").toFile()
         try {
@@ -544,7 +592,12 @@ class LampacTorrServerCompatibilityPatchesTest {
         }
     }
 
-    private fun writeFakeElf(file: File, elfClass: Int, machine: Int) {
+    private fun writeFakeElf(
+        file: File,
+        elfClass: Int,
+        machine: Int,
+        elfType: Int = 2
+    ) {
         val header = ByteArray(64)
         header[0] = 0x7f
         header[1] = 'E'.code.toByte()
@@ -552,8 +605,40 @@ class LampacTorrServerCompatibilityPatchesTest {
         header[3] = 'F'.code.toByte()
         header[4] = elfClass.toByte()
         header[5] = 1 // Little-endian ELF.
+        header[16] = (elfType and 0xff).toByte()
+        header[17] = ((elfType ushr 8) and 0xff).toByte()
         header[18] = (machine and 0xff).toByte()
         header[19] = ((machine ushr 8) and 0xff).toByte()
         file.writeBytes(header)
+    }
+
+    private fun writeFakeAndroidArm32Elf(file: File) {
+        val interpreter = "/system/bin/linker\u0000".toByteArray(Charsets.US_ASCII)
+        val programHeaderOffset = 52
+        val interpreterOffset = programHeaderOffset + 32
+        val bytes = ByteArray(interpreterOffset + interpreter.size)
+
+        bytes[0] = 0x7f
+        bytes[1] = 'E'.code.toByte()
+        bytes[2] = 'L'.code.toByte()
+        bytes[3] = 'F'.code.toByte()
+        bytes[4] = 1 // ELF32
+        bytes[5] = 1 // Little-endian
+        bytes[16] = 3 // ET_DYN / PIE
+        bytes[18] = 40 // EM_ARM
+        bytes[28] = programHeaderOffset.toByte()
+        bytes[42] = 32 // e_phentsize
+        bytes[44] = 1 // e_phnum
+
+        // PT_INTERP program header.
+        bytes[programHeaderOffset] = 3
+        bytes[programHeaderOffset + 4] = interpreterOffset.toByte()
+        val size = interpreter.size
+        bytes[programHeaderOffset + 16] = size.toByte()
+        bytes[programHeaderOffset + 17] = (size ushr 8).toByte()
+        bytes[programHeaderOffset + 18] = (size ushr 16).toByte()
+        bytes[programHeaderOffset + 19] = (size ushr 24).toByte()
+        interpreter.copyInto(bytes, interpreterOffset)
+        file.writeBytes(bytes)
     }
 }
