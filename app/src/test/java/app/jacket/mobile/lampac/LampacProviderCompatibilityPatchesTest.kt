@@ -167,6 +167,25 @@ class LampacProviderCompatibilityPatchesTest {
     }
 
     @Test
+    fun patchesViewportRegionWhenMirrorReformatsTheLocalMatchParser() {
+        val alternateViewport = """
+        if (string.IsNullOrEmpty(html))
+            return null;
+        var marker = html.IndexOf("viewporti", System.StringComparison.OrdinalIgnoreCase);
+        string viewporti = marker >= 0 ? html.Substring(marker) : null;
+""".trimIndent()
+        val alternateSource = source(oldCall)
+            .replace("class AladinController {\\n", "class AladinController {\\n$alternateViewport\\n")
+            .replace(oldViewport, "")
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(alternateSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertTrue(patched.contains("RegexOptions.IgnoreCase"))
+        assertFalse(patched.contains("html.IndexOf(\\"viewporti\\""))
+    }
+
+    @Test
     fun patchIsIdempotent() {
         val once = LampacProviderCompatibilityPatches.patchAladinControllerSource(source(oldCall))
         assertEquals(
