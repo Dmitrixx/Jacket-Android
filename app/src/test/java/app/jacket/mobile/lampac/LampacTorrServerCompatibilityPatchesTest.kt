@@ -132,19 +132,19 @@ class LampacTorrServerCompatibilityPatchesTest {
         val successLog = (marker + 1 until lines.size).firstOrNull {
             lines[it].contains("TorrServer binary downloaded: {Asset}")
         } ?: -1
-        val failureElse = (successLog + 1 until lines.size).firstOrNull { lines[it] == "else" } ?: -1
+        val failureIf = (successLog + 1 until lines.size).firstOrNull { lines[it] == "if (!downloaded)" } ?: -1
         assertTrue("chmod, marker and success log must remain inside the success branch",
-            chmod > successIf && marker > chmod && successLog > marker && failureElse > successLog)
-        assertEquals("}", lines[failureElse - 1])
-        assertEquals("{", lines[failureElse + 1])
-        val failureLog = (failureElse + 1 until lines.size).firstOrNull {
+            chmod > successIf && marker > chmod && successLog > marker && failureIf > successLog)
+        assertEquals("}", lines[failureIf - 1])
+        assertEquals("{", lines[failureIf + 1])
+        val failureLog = (failureIf + 1 until lines.size).firstOrNull {
             lines[it].contains("TorrServer binary download failed: {Asset}")
         } ?: -1
-        val cleanup = (failureElse + 1 until lines.size).firstOrNull {
+        val cleanup = (failureIf + 1 until lines.size).firstOrNull {
             lines[it].contains("Bash.Comand") && lines[it].contains("rm -f")
         } ?: -1
-        assertTrue("Failure log and cleanup must remain inside the else branch",
-            failureLog > failureElse && cleanup > failureLog)
+        assertTrue("Failure log and cleanup must remain inside the failure branch",
+            failureLog > failureIf && cleanup > failureLog)
         assertTrue("Failure branch must be closed", lines.drop(cleanup + 1).takeWhile { it.isBlank() }.isEmpty() &&
             lines.drop(cleanup + 1).firstOrNull { it.isNotBlank() } == "}")
         assertEquals(
@@ -172,12 +172,12 @@ class LampacTorrServerCompatibilityPatchesTest {
         val ifIndex = repairedLines.indexOf("if (downloaded)")
         assertTrue(ifIndex >= 0)
         assertEquals("{", repairedLines[ifIndex + 1].trim())
-        val elseIndex = repairedLines.indexOf("else")
-        assertTrue(elseIndex > ifIndex)
-        assertEquals("}", repairedLines[elseIndex - 1].trim())
-        assertEquals("{", repairedLines[elseIndex + 1].trim())
+        val failureIfIndex = repairedLines.indexOf("if (!downloaded)")
+        assertTrue(failureIfIndex > ifIndex)
+        assertEquals("}", repairedLines[failureIfIndex - 1].trim())
+        assertEquals("{", repairedLines[failureIfIndex + 1].trim())
         val removeIndex = repairedLines.indexOfFirst { it.contains("Bash.Comand") && it.contains("rm -f") }
-        assertTrue(removeIndex > elseIndex)
+        assertTrue(removeIndex > failureIfIndex)
         assertEquals("}", repairedLines[removeIndex + 1].trim())
         assertEquals(repaired, LampacTorrServerCompatibilityPatches.ensureLinuxDownloadBranchBraces(repaired))
     }
