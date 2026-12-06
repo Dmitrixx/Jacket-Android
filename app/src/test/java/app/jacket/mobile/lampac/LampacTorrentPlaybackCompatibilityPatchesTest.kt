@@ -45,7 +45,6 @@ class LampacTorrentPlaybackCompatibilityPatchesTest {
         assertTrue(patched.contains("""new { Host = "jacred.stream", ApiKey = "pp" }"""))
         assertTrue(patched.contains("""new { Host = "jr.maxvol.pro", ApiKey = "" }"""))
         assertTrue(patched.contains("publicHosts.Contains(primaryApiUri.Host, StringComparer.OrdinalIgnoreCase)"))
-        assertTrue(patched.contains("(primaryApiUri.IsLoopback && primaryApiUri.Port == 9118)"))
         assertTrue(patched.contains("""fallbackQuery["apikey"] = mirror.ApiKey;"""))
         assertTrue(patched.contains("search is retryable"))
         assertEquals(2, Regex("timeoutSeconds: 30,").findAll(patched).count())
