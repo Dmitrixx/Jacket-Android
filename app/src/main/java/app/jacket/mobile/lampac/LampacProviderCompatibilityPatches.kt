@@ -270,10 +270,48 @@ internal object LampacProviderCompatibilityPatches {
         if (patchedCount == 1) return source
         if (originalCount == 1) return source.replace(ORIGINAL_VIEWPORT, PATCHED_VIEWPORT)
 
-        // Some module mirrors rewrite the local Match variable and formatting
-        // enough that matching its declaration is brittle. Bound this parser
-        // region by the HTML null check and the next declaration that contains
-        // the fileList marker, then replace only the viewporti extraction.
+        // First try a broad source-bounded replacement. Module mirrors sometimes
+        // alter the guard, declaration type, and local Match variable together,
+        // but the HTML fetch and the subsequent fileList parser remain stable.
+        val htmlFetchCall = source.indexOf("httpHydra.Get(playerUrl")
+        if (htmlFetchCall >= 0) {
+            val htmlAssignment = source.lastIndexOf("html =", htmlFetchCall)
+            val fetchEnd = source.indexOf(';', htmlFetchCall)
+            val fileListMarker = if (fetchEnd >= 0) {
+                source.indexOf("fileList", fetchEnd + 1)
+            } else -1
+
+            if (htmlAssignment >= 0 && fetchEnd > htmlFetchCall && fileListMarker > fetchEnd) {
+                val fetchStatementStart = source.lastIndexOf('\n', htmlAssignment)
+                    .let { if (it < 0) 0 else it + 1 }
+                val indent = source.substring(fetchStatementStart, htmlAssignment)
+                    .takeWhile { it == ' ' || it == '\t' }
+                val regionStart = fetchEnd + 1
+                val declarations = Regex(
+                    """(?m)^[ \t]*(?:var|[A-Za-z_][\w.<>?,]*)\s+\w+\s*="""
+                ).findAll(source.substring(regionStart, fileListMarker)).toList()
+                val fileListDeclaration = declarations.lastOrNull()
+
+                if (fileListDeclaration != null) {
+                    val regionEnd = regionStart + fileListDeclaration.range.first
+                    val oldRegion = source.substring(regionStart, regionEnd)
+                    if (oldRegion.contains("viewporti", ignoreCase = true)) {
+                        val parser = buildString {
+                            append(indent).append("if (string.IsNullOrEmpty(html))\n")
+                            append(indent).append("    return null;\n")
+                            PATCHED_VIEWPORT.lineSequence().forEach { line ->
+                                if (line.isNotEmpty()) append(indent).append(line.trimStart())
+                                append('\n')
+                            }
+                        }
+                        return source.replaceRange(regionStart, regionEnd, "\n$parser")
+                    }
+                }
+            }
+        }
+
+        // Retain a structural fallback for branches that rename the HTML URL
+        // variable but keep the original Match.Success / Groups[1] parser shape.
         val htmlGuardPattern = Regex(
             """(?m)^(?<indent>[ \t]*)if\s*\(\s*string\.IsNullOrEmpty\(html\)\s*\)\s*(?:\{\s*return\s+null\s*;\s*\}|return\s+null\s*;)"""
         )
