@@ -312,7 +312,15 @@ internal object LampacTorrServerCompatibilityPatches {
     private const val TORRSERVER_ASSET_MARKER = ".lampa-torrserver-asset"
     private const val GST_SETTINGS_BACKUP = "data/.lampa-torrserver-settings-backup.json"
 
-    fun apply(serverDirectory: File, architecture: LampacRuntimeArchitecture): Report {
+    fun apply(
+        serverDirectory: File,
+        architecture: LampacRuntimeArchitecture,
+        sourceOverride: String? = null
+    ): Report {
+        if (sourceOverride != null) {
+            return installBundledTorrServerSource(serverDirectory, architecture, sourceOverride)
+        }
+
         val roots = listOf(
             File(serverDirectory, "module"),
             File(serverDirectory, "mods")
@@ -381,6 +389,63 @@ internal object LampacTorrServerCompatibilityPatches {
             unrecognizedFiles = unrecognized,
             incompatibleBinaryRemoved = removed,
             patchErrors = patchErrors
+        )
+    }
+
+    /**
+     * Installs the project-maintained TorrServer ModInit.cs source overlay.
+     *
+     * Lampac synchronizes module sources during Core startup, so the same
+     * pinned, patched source is applied both before Core starts and after
+     * ModuleRepository.UpdateModules has completed.
+     */
+    private fun installBundledTorrServerSource(
+        serverDirectory: File,
+        architecture: LampacRuntimeArchitecture,
+        source: String
+    ): Report {
+        require(source.contains("RuntimeInformation.ProcessArchitecture")) {
+            "Встроенный исходник TorrServer не содержит выбор ABI процесса .NET"
+        }
+        require(source.contains("if (!success)")) {
+            "Встроенный исходник TorrServer не содержит отдельную ветвь ошибки загрузки"
+        }
+        require(source.contains("TorrServer binary downloaded: {Asset}")) {
+            "Встроенный исходник TorrServer не содержит диагностику загрузки"
+        }
+
+        val targets = mutableListOf(File(serverDirectory, "module/TorrServer/ModInit.cs"))
+        val legacyTarget = File(serverDirectory, "mods/TorrServer/ModInit.cs")
+        if (legacyTarget.parentFile?.isDirectory == true) {
+            targets += legacyTarget
+        }
+
+        var updated = 0
+        var alreadyPatched = 0
+        targets.distinctBy { it.absolutePath }.forEach { target ->
+            val parent = target.parentFile
+                ?: throw IOException("Не удалось определить каталог исходника TorrServer")
+            if (!parent.isDirectory && !parent.mkdirs()) {
+                throw IOException("Не удалось создать каталог исходника TorrServer")
+            }
+
+            val current = if (target.isFile) target.readText(Charsets.UTF_8) else null
+            if (current == source) {
+                alreadyPatched++
+            } else {
+                writeAtomically(target, source)
+                updated++
+            }
+        }
+
+        val removed = removeIncompatibleBinary(serverDirectory, architecture)
+        return Report(
+            filesFound = targets.distinctBy { it.absolutePath }.size,
+            updatedFiles = updated,
+            alreadyPatchedFiles = alreadyPatched,
+            unrecognizedFiles = 0,
+            incompatibleBinaryRemoved = removed,
+            patchErrors = emptyList()
         )
     }
 

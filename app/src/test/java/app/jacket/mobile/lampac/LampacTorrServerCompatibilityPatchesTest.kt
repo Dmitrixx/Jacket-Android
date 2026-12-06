@@ -59,6 +59,64 @@ class LampacTorrServerCompatibilityPatchesTest {
 
 
     @Test
+    fun installsBundledTorrServerSourceBeforeCoreCompilationAndReappliesItAfterModuleSync() {
+        val server = Files.createTempDirectory("lampac-torrserver-source-overlay").toFile()
+        try {
+            val sourceOverride = """
+                using System;
+                class ModInit
+                {
+                    string arch = RuntimeInformation.ProcessArchitecture.ToString();
+                    void Download(bool success)
+                    {
+                        if (success)
+                        {
+                            Log.Information("TorrServer binary downloaded: {Asset}");
+                        }
+                        if (!success)
+                        {
+                            Log.Error("TorrServer binary download failed: {Asset}");
+                        }
+                    }
+                }
+            """.trimIndent()
+            val moduleFile = File(server, "module/TorrServer/ModInit.cs")
+            assertTrue(moduleFile.parentFile!!.mkdirs())
+            moduleFile.writeText("old upstream source", Charsets.UTF_8)
+
+            val first = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM64,
+                sourceOverride
+            )
+
+            assertEquals(1, first.filesFound)
+            assertEquals(1, first.updatedFiles)
+            assertEquals(0, first.unrecognizedFiles)
+            assertEquals(sourceOverride, moduleFile.readText(Charsets.UTF_8))
+
+            // Simulate ModuleRepository.UpdateModules replacing the patched file.
+            moduleFile.writeText("new upstream module source", Charsets.UTF_8)
+            val afterSync = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM64,
+                sourceOverride
+            )
+            assertEquals(1, afterSync.updatedFiles)
+            assertEquals(sourceOverride, moduleFile.readText(Charsets.UTF_8))
+
+            val idempotent = LampacTorrServerCompatibilityPatches.apply(
+                server,
+                LampacRuntimeArchitecture.ARM64,
+                sourceOverride
+            )
+            assertEquals(1, idempotent.alreadyPatchedFiles)
+        } finally {
+            server.deleteRecursively()
+        }
+    }
+
+    @Test
     fun selectsBinaryUsingDotnetProcessArchitectureNotKernelUname() {
         val source = fullSource()
 

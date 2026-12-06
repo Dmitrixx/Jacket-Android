@@ -280,6 +280,10 @@ class LampacRuntimeService : Service() {
             // Android kernel rather than the 32/64-bit Debian/.NET process in PRoot.
             // This caused ARM64 binaries to be selected on some ARM32 TV devices.
             val torrServerDirectory = File(host.debianRootfsDir, "opt/lampac")
+            val bundledTorrServerModInit = applicationContext.assets
+                .open("lampac-patches/TorrServer/ModInit.cs")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
             val playwrightDriverReady = withContext(Dispatchers.IO) {
                 ensureLampacPlaywrightReferencesPackage(torrServerDirectory)
             }
@@ -297,7 +301,8 @@ class LampacRuntimeService : Service() {
                 withContext(Dispatchers.IO) {
                     LampacTorrServerCompatibilityPatches.apply(
                         torrServerDirectory,
-                        torrServerArchitecture
+                        torrServerArchitecture,
+                        bundledTorrServerModInit
                     )
                 }
             }
@@ -597,7 +602,11 @@ class LampacRuntimeService : Service() {
             val postStartupTorrServerPatch = withContext(Dispatchers.IO) {
                 val architecture = LampacProotBootstrap.runtimeArchitecture()
                     ?: throw IOException("Не удалось определить ABI PRoot для TorrServer")
-                LampacTorrServerCompatibilityPatches.apply(moduleDirectory, architecture)
+                LampacTorrServerCompatibilityPatches.apply(
+                    moduleDirectory,
+                    architecture,
+                    bundledTorrServerModInit
+                )
             }
             if (postStartupTorrServerPatch.unrecognizedFiles > 0) {
                 LampacRuntimeState.appendLog(
