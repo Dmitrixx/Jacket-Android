@@ -67,6 +67,9 @@ class LampacTorrServerCompatibilityPatchesTest {
                 class ModInit
                 {
                     string arch = RuntimeInformation.ProcessArchitecture.ToString();
+                    string asset = RuntimeInformation.ProcessArchitecture == Architecture.Arm
+                        ? "TorrServer-android-arm7"
+                        : "TorrServer-linux-arm64";
                     void Download(bool success)
                     {
                         if (success)
@@ -93,6 +96,7 @@ class LampacTorrServerCompatibilityPatchesTest {
             assertEquals(1, first.filesFound)
             assertEquals(1, first.updatedFiles)
             assertEquals(0, first.unrecognizedFiles)
+            assertTrue(sourceOverride.contains("TorrServer-android-arm7"))
             assertEquals(sourceOverride, moduleFile.readText(Charsets.UTF_8))
 
             // Simulate ModuleRepository.UpdateModules replacing the patched file.
