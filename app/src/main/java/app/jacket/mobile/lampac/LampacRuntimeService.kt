@@ -894,8 +894,11 @@ class LampacRuntimeService : Service() {
     private fun readLoopbackStatus(path: String): Int? {
         val connection = runCatching {
             (URL("http://127.0.0.1:9118$path").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 2_000
-                readTimeout = 3_000
+                connectTimeout = 3_000
+                // TorrServerController has a five-second upstream cancellation
+                // window. A three-second diagnostic read timeout reported a
+                // false failure before Lampac could return that HTTP response.
+                readTimeout = 8_000
                 requestMethod = "GET"
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "Lampa-Android/${BuildConfig.VERSION_NAME}")
@@ -914,8 +917,11 @@ class LampacRuntimeService : Service() {
     private fun probeLoopbackEndpoint(path: String, includeBody: Boolean = false): String {
         val connection = runCatching {
             (URL("http://127.0.0.1:9118$path").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 2_000
-                readTimeout = 3_000
+                connectTimeout = 3_000
+                // TorrServerController has a five-second upstream cancellation
+                // window. A three-second diagnostic read timeout reported a
+                // false failure before Lampac could return that HTTP response.
+                readTimeout = 8_000
                 requestMethod = "GET"
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "Lampa-Android/${BuildConfig.VERSION_NAME}")
