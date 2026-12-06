@@ -253,6 +253,14 @@ fun LampaWebViewScreen(
                                 LampacRuntimeState.appendLog(
                                     "Lampa JS: ошибка синтаксиса во встроенном скрипте index.html: $inlineErrors"
                                 )
+                                if (LampaWebAssetUpdater.activateBundledFallback()) {
+                                    LampacRuntimeState.appendLog(
+                                        "Lampa WebView: повреждённый веб-пакет отключён; повторная загрузка ресурсов из APK."
+                                    )
+                                    view?.post {
+                                        view.loadUrl("$LAMPA_ORIGIN/app/index.html?bundled-fallback=1")
+                                    }
+                                }
                             }
                         }
 
@@ -757,6 +765,17 @@ private class LampaAndroidBridge(
     @JavascriptInterface
     fun isLampacRunning(): Boolean =
         LampacRuntimeState.state.value.phase == app.jacket.mobile.lampac.LampacRuntimePhase.RUNNING
+
+    @JavascriptInterface
+    fun useBundledLampaAssets(): Boolean {
+        val activated = LampaWebAssetUpdater.activateBundledFallback()
+        if (activated) {
+            LampacRuntimeState.appendLog(
+                "Lampa WebView: активирован аварийный переход на встроенные ресурсы APK."
+            )
+        }
+        return activated
+    }
 
     @JavascriptInterface
     fun setLampacState(state: String?) {
