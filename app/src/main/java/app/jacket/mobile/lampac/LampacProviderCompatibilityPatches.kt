@@ -317,7 +317,7 @@ internal object LampacProviderCompatibilityPatches {
         // the null/empty HTML guard. In that form replace everything between the
         // guard and the fileList assignment so no stale local Match parser survives.
         val htmlGuardPattern = Regex(
-            """(?m)^(?<indent>[ \\t]*)if\\s*\\(\\s*string\\.IsNullOrEmpty\\(html\\)\\s*\\)\\s*(?:\\{\\s*return\\s+null\\s*;\\s*\\}|return\\s+null\\s*;)"""
+            """(?m)^(?<indent>[ \t]*)if\s*\(\s*string\.IsNullOrEmpty\(html\)\s*\)\s*(?:\{\s*return\s+null\s*;\s*\}|return\s+null\s*;)"""
         )
         val guards = htmlGuardPattern.findAll(source).toList()
         if (guards.size == 1) {
@@ -325,15 +325,15 @@ internal object LampacProviderCompatibilityPatches {
             val afterGuard = guard.range.last + 1
             val fileListAt = source.indexOf("fileList", afterGuard)
             if (fileListAt > afterGuard) {
-                val fileListLineStart = source.lastIndexOf('\\n', fileListAt)
+                val fileListLineStart = source.lastIndexOf('\n', fileListAt)
                     .let { if (it < 0) 0 else it + 1 }
                 val oldRegion = source.substring(afterGuard, fileListLineStart)
                 if (oldRegion.contains("viewporti", ignoreCase = true)) {
                     val indent = guard.groups["indent"]?.value.orEmpty()
-                    val replacement = PATCHED_VIEWPORT.lineSequence().joinToString("\\n") { line ->
+                    val replacement = PATCHED_VIEWPORT.lineSequence().joinToString("\n") { line ->
                         if (line.isEmpty()) line else indent + line.trimStart()
                     }
-                    return source.replaceRange(afterGuard, fileListLineStart, "\\n" + replacement + "\\n")
+                    return source.replaceRange(afterGuard, fileListLineStart, "\n" + replacement + "\n")
                 }
             }
         }
