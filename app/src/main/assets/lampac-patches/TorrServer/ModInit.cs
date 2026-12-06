@@ -103,19 +103,36 @@ public class ModInit : IModuleLoaded
         }
         #endregion
 
+        bool androidArm32Process =
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm;
         Version.TryParse(
             conf.releases.Replace("MatriX.", "", StringComparison.Ordinal).Trim(),
             out Version targetVersion
         );
 
+        // Android ARM32 assets are published for current MatriX releases.
+        // An old persisted pin would otherwise select the Linux ARMHF ET_EXEC
+        // executable, which cannot be loaded by this Android PRoot runtime.
+        if (androidArm32Process &&
+            !string.Equals(conf.releases, "latest", StringComparison.OrdinalIgnoreCase) &&
+            (targetVersion == null || targetVersion < new Version(141, 10)))
+        {
+            Log.Warning(
+                "TorrServer ARM32 release {Release} is too old for the Android asset; upgrading runtime selection to MatriX.152.",
+                conf.releases
+            );
+            conf.releases = "MatriX.152";
+            targetVersion = new Version(152, 0);
+        }
+
         File.WriteAllText(Path.Combine(homedir, "accs.db"), $"{{\"ts\":\"{tspass}\"}}");
 
-        ThreadPool.QueueUserWorkItem(async _ =>
+        _ = Task.Run(async () =>
         {
-            bool requireAndroidArm32Asset =
-                System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm &&
-                (conf.releases == "latest" || targetVersion >= new Version(141, 10));
-            Log.Information(
+            try
+            {
+            bool requireAndroidArm32Asset = androidArm32Process;
+            Log.Warning(
                 "TorrServer startup probe: process={Architecture}, release={Release}, AndroidARM32Required={Required}",
                 System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture,
                 conf.releases,
@@ -179,7 +196,7 @@ public class ModInit : IModuleLoaded
                         "TorrServer-android-arm7",
                         StringComparison.Ordinal
                     );
-                    Log.Information("TorrServer Android ARM32 asset selected: {Asset}", Path.GetFileName(downloadUrl));
+                    Log.Warning("TorrServer Android ARM32 asset selected: {Asset}", Path.GetFileName(downloadUrl));
                 }
                 Log.Information(
                     "TorrServer asset decision: process={Architecture}, kernel={Kernel}, release={Release}, asset={Asset}",
@@ -340,7 +357,7 @@ public class ModInit : IModuleLoaded
                     return;
                 }
 
-                Log.Information(
+                Log.Warning(
                     "TorrServer Android ARM32 ELF verified: ELF32/ET_DYN/EM_ARM, interpreter=/system/bin/linker."
                 );
             }
@@ -379,6 +396,13 @@ public class ModInit : IModuleLoaded
                 }
 
                 await Task.Delay(10_000);
+            }
+            }
+            catch (Exception ex)
+            {
+                // QueueUserWorkItem(async ...) creates an async-void callback;
+                // an exception after an await can terminate the entire Core process.
+                Log.Error(ex, "TorrServer startup worker failed; Core will remain available.");
             }
         });
     }
