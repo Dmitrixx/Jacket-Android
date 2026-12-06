@@ -407,6 +407,9 @@ internal object LampacTorrServerCompatibilityPatches {
         require(source.contains("RuntimeInformation.ProcessArchitecture")) {
             "Встроенный исходник TorrServer не содержит выбор ABI процесса .NET"
         }
+        require(source.contains("TorrServer-android-arm7")) {
+            "Встроенный исходник TorrServer не содержит нативную Android ARMv7-сборку"
+        }
         require(source.contains("if (!success)")) {
             "Встроенный исходник TorrServer не содержит отдельную ветвь ошибки загрузки"
         }
