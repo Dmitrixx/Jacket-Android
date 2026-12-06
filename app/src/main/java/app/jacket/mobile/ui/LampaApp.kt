@@ -114,22 +114,11 @@ fun LampaApp(onExit: () -> Unit) {
     var lampaUpdateProgress by remember { mutableStateOf<Int?>(null) }
     var webAssetRevision by remember { mutableStateOf(0) }
     var webBootStatus by remember { mutableStateOf("Ожидаем запуска интерфейса Lampa") }
+    var webBootInterfaceRendered by remember { mutableStateOf(false) }
     var webBootDiagnosticsVisible by remember { mutableStateOf(false) }
     var webReloadRequest by remember { mutableStateOf(0) }
     val latestWebBootStatus = rememberUpdatedState(webBootStatus)
-    val latestWebBootInterfaceRendered = rememberUpdatedState(
-        run {
-            val loadStartedAt = runtime.logs.indexOfLast {
-                it.contains("Lampa WebView: начата загрузка главного документа.")
-            }
-            loadStartedAt >= 0 && runtime.logs.drop(loadStartedAt + 1).any { line ->
-                line.contains("LoadingProgress status: Render app") ||
-                    line.contains("LoadingProgress status: Send app ready") ||
-                    (line.contains("Lampa JS boot snapshot:") &&
-                        (line.contains("\\\"appready\\\":true") || line.contains("\"appready\":true")))
-            }
-        }
-    )
+    val latestWebBootInterfaceRendered = rememberUpdatedState(webBootInterfaceRendered)
     val busy = checkingInstallation || runtime.phase == LampacRuntimePhase.INSTALLING ||
         runtime.phase == LampacRuntimePhase.STARTING ||
         runtime.phase == LampacRuntimePhase.STOPPING
@@ -157,13 +146,6 @@ fun LampaApp(onExit: () -> Unit) {
                     "Интерфейс отрисован: ${latestWebBootInterfaceRendered.value}. " +
                     "Последний статус: ${latestWebBootStatus.value}. Автоматическое окно отключено."
             )
-        }
-    }
-
-    LaunchedEffect(runtime.logs.lastOrNull()) {
-        if (runtime.logs.any { it.contains("LoadingProgress status: Send app ready") }) {
-            webBootStatus = "Lampa готова"
-            webBootDiagnosticsVisible = false
         }
     }
 
@@ -269,7 +251,16 @@ fun LampaApp(onExit: () -> Unit) {
                 onOpenAdBlockSettings = { adBlockSettingsVisible = true },
                 onOpenByeDpi = { byeDpiSettingsVisible = true },
                 adminPanelNavigationRequest = adminPanelNavigationRequest,
-                onBootStatus = { status -> webBootStatus = status },
+                onBootStatus = { status ->
+                    webBootStatus = status
+                    when {
+                        status.contains("загружается локальный интерфейс", ignoreCase = true) ||
+                            status.contains("повторная загрузка интерфейса", ignoreCase = true) ->
+                            webBootInterfaceRendered = false
+                        status.contains("готова", ignoreCase = true) ->
+                            webBootInterfaceRendered = true
+                    }
+                },
                 reloadRequest = webReloadRequest
             )
         }
