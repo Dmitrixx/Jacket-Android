@@ -535,6 +535,12 @@ function start(data, need, inner){
 
     if(data.launch_player) launch_player = data.launch_player
 
+    const configuredPlayer = Storage.field(player_need);
+    if (Platform.is('android') && (configuredPlayer === 'android' || configuredPlayer === 'lampa' || configuredPlayer === 'inner')) {
+        launch_player = configuredPlayer;
+        console.log('[Project Kino] player selector', player_need, configuredPlayer);
+    }
+
     if(launch_player == 'lampa' || launch_player == 'inner' || Video.verifyTube(data.url)) launchInner()
     else if(Platform.is('apple')){
         launchExternalPlayer(data, player_need, {
@@ -606,9 +612,106 @@ function start(data, need, inner){
         Preroll.show(data,()=>{
             data.position = data.timeline ? (data.timeline.time || -1) : -1
 
-            Android.openPlayer(data.url, data)
+            const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
+            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
+                typeof window.Lampa.PlayerPlaylist.get === 'function'
+                ? window.Lampa.PlayerPlaylist.get()
+                : [];
+            // data.playlist URLs have already passed through Torserver.toPlayUrl()
+            // in upstream Android.start(); PlayerPlaylist still has provider URLs.
+            const currentUrl = data.url;
+            const matchesCurrentEpisode = item => {
+                if (!item) return false;
+                if (item.id != null && data.id != null &&
+                    String(item.id) === String(data.id)) return true;
+                if (item.path && data.path && item.path === data.path) return true;
+                if (typeof item.url === 'string' &&
+                    (item.url === currentUrl || Torserver.toPlayUrl(item.url) === currentUrl)) return true;
+                return item.episode != null && data.episode != null &&
+                    String(item.episode) === String(data.episode) &&
+                    String(item.season || '') === String(data.season || '');
+            };
+            const dataHasCurrent = dataPlaylist.some(matchesCurrentEpisode);
+            const playerHasCurrent = Array.isArray(playerPlaylist) &&
+                playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
+            // Never append the current episode to an unrelated, stale playlist.
+            const sourcePlaylist = dataPlaylist.length > 1 && dataHasCurrent
+                ? dataPlaylist
+                : playerHasCurrent
+                    ? playerPlaylist
+                    : dataHasCurrent
+                        ? dataPlaylist
+                        : [];
 
-            listener.send('external',data)
+            // Some Lampa providers expose deferred episode URLs as functions.
+            // They cannot be serialized into Android's native queue contract. Still
+            // honor the selected Android player for the current, already-resolved item;
+            // the native bridge will show the system chooser and mark this as one episode.
+            if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
+                const externalData = Object.assign({}, data, {
+                    url: currentUrl,
+                    playlist: [],
+                    currentIndex: 0,
+                    playlistDeferred: true
+                });
+                window.__lampaAndroidExternalPlaybackData = externalData;
+                if (typeof AndroidJS !== 'undefined' &&
+                    typeof AndroidJS.openExternalPlayer === 'function' &&
+                    AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
+                    data.url = externalData.url;
+                    listener.send('external', externalData);
+                } else {
+                    window.__lampaAndroidExternalPlaybackData = null;
+                    launchInner();
+                }
+                if (data.launch_player) delete data.launch_player;
+                return;
+            }
+
+            const sourceUsesResolvedUrls = sourcePlaylist === dataPlaylist;
+            const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
+            const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
+                if (!item || typeof item.url !== 'string') return null;
+                const url = sourceUsesResolvedUrls ? item.url : Torserver.toPlayUrl(item.url);
+                if (typeof url !== 'string' || !url) return null;
+                return { item, sourceIndex, url };
+            }).filter(Boolean);
+
+            const externalData = Object.assign({}, data);
+            externalData.url = currentUrl;
+            externalData.playlist = preparedPlaylist.map(entry =>
+                Object.assign({}, entry.item, { url: entry.url })
+            );
+            let selectedIndex = preparedPlaylist.findIndex(
+                entry => entry.sourceIndex === sourceCurrentIndex
+            );
+            if (selectedIndex < 0) {
+                selectedIndex = externalData.playlist.findIndex(item => item.url === externalData.url);
+            }
+            if (selectedIndex < 0) {
+                externalData.playlist.push(Object.assign({}, data, { url: externalData.url }));
+                selectedIndex = externalData.playlist.length - 1;
+            }
+            externalData.currentIndex = selectedIndex;
+            const selectedItem = externalData.playlist[selectedIndex];
+            if ((!externalData.timeline ||
+                !(Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0)) &&
+                selectedItem && selectedItem.timeline) {
+                externalData.timeline = Object.assign({}, selectedItem.timeline);
+            }
+
+            // Keep original JS objects/callbacks in WebView; Android receives only serializable metadata.
+            window.__lampaAndroidExternalPlaybackData = externalData;
+            if (typeof AndroidJS === 'undefined' ||
+                typeof AndroidJS.openExternalPlayer !== 'function' ||
+                !AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
+                window.__lampaAndroidExternalPlaybackData = null;
+                launchInner();
+                return;
+            }
+            data.url = externalData.url;
+            data.playlist = externalData.playlist;
+            listener.send('external', externalData)
         })
     }
     else if(Platform.desktop() && Storage.field(player_need) == 'other'){

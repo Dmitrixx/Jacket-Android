@@ -40,365 +40,49 @@ await rm(path.join(sourceRoot, "dest"), { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 await cp(publicRoot, outputRoot, { recursive: true });
 
-// This wrapper-specific transform is build-time only; the vendored upstream source stays untouched.
+// Project-specific fixes live in the vendored source files; the build verifies them.
 const playerSourcePath = path.join(sourceRoot, "src", "interaction", "player.js").replace(/\\/g, "/");
 const gstAudioSourcePath = path.join(sourceRoot, "src", "interaction", "player", "gst_audio.js").replace(/\\/g, "/");
 let androidExternalHandoffPatched = false;
 let gstAudioTracksPatched = false;
+
+// Android compatibility is maintained in the vendored Lampa source itself.
+// This Rollup plugin is deliberately verification-only: it fails the build if
+// an upstream refresh accidentally removes one of the project-owned fixes.
 const embeddedAndroidShellCompatibility = {
-  name: "lampa-android-shell-compatibility",
+  name: "lampa-android-shell-compatibility-source-verifier",
   transform(code, id) {
     const sourceId = id.split("?")[0].replace(/\\/g, "/");
 
     if (sourceId === gstAudioSourcePath) {
-      const originalIsGst = `function isGst(data){
-    return Boolean(data && data.torrent_hash && String(data.url || '').indexOf('/gst/') >= 0)
-}`;
-      const patchedIsGst = `function isGst(data){
-    return Boolean(data && (data.torrent_hash || data.lampac_gst_probe_url) &&
-        String(data.url || '').indexOf('/gst/') >= 0)
-}`;
-      if (code.split(originalIsGst).length !== 2) {
-        throw new Error("The upstream Lampa GstAudio predicate changed; review Lampac probe metadata handling");
+      const required = [
+        "function probeAudioTracks(json)",
+        "data.lampac_gst_probe",
+        "data.lampac_gst_probe_url",
+        "typeof tr.index === 'number' ? tr.index : index",
+        "!hasLampacProbe && torrentServerUrl"
+      ];
+      const missing = required.filter(marker => !code.includes(marker));
+      if (missing.length) {
+        throw new Error("Lampa GStreamer source fixes are missing: " + missing.join(", "));
       }
-      code = code.replace(originalIsGst, patchedIsGst);
-
-      const originalAudioIndex = "        audio: index,";
-      const patchedAudioIndex = "        audio: typeof tr.index === 'number' ? tr.index : index,";
-      if (code.split(originalAudioIndex).length !== 2) {
-        throw new Error("The upstream Lampa GStreamer audio selector changed; review its track mapping");
-      }
-      code = code.replace(originalAudioIndex, patchedAudioIndex);
-
-      const originalStart = `function start(data){
-    stop()
-
-    if(!isGst(data) || data.voiceovers || !Torserver.url()) return
-
-    let id = SubsTorserver.fileIndex(data)
-
-    if(id < 0) return
-
-    let mine     = session
-    let embedded = null
-    let external = null
-
-    // дорожки файла и внешние приходят отдельными запросами: показываем, когда есть оба ответа
-    let ready = ()=>{
-        if(mine !== session || embedded === null || external === null) return
-
-        show(data, embedded, external, mine)
-    }
-
-    probe_net.timeout(60000)
-
-    probe_net.silent(Torserver.url() + '/gst/' + encodeURIComponent(data.torrent_hash) + '/probe?index=' + id, (json)=>{
-        if(mine !== session) return
-
-        let probe = parseGst(json)
-
-        embedded = probe ? probe.tracks.filter(tr=>tr.type == 'audio') : []
-
-        ready()
-    }, ()=>{
-        if(mine !== session) return
-
-        embedded = []
-
-        ready()
-    }, false, {dataType: 'json'})
-
-    audio_net.timeout(20000)
-
-    audio_net.silent(Torserver.url() + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
-        if(mine !== session) return
-
-        external = Array.isArray(json) ? json.filter(Boolean) : []
-
-        ready()
-    }, ()=>{
-        // старый TorrServer без /audio: остаются только дорожки файла
-        if(mine !== session) return
-
-        external = []
-
-        ready()
-    }, false, {dataType: 'json'})
-}`;
-      const patchedStart = `function probeAudioTracks(json){
-    const probe = json && (json.probe || json);
-    const rawTracks = probe && (probe.tracks || probe.Tracks);
-
-    if(Array.isArray(rawTracks)){
-        return rawTracks.filter(track=>{
-            const type = String(track.type || track.Type || '').toLowerCase();
-            return type === 'audio';
-        }).map(track=>({
-            type: 'audio',
-            index: typeof track.index === 'number'
-                ? track.index
-                : typeof track.Index === 'number' ? track.Index : null,
-            lang: track.language || track.Language || '',
-            title: track.title || track.Title || '',
-            channels: track.channels || track.Channels || 0,
-            rate: track.rate || track.Rate || 0,
-            codec: track.codec || track.Codec || track.capsName || track.CapsName || ''
-        }));
-    }
-
-    const parsed = parseGst(probe);
-    return parsed ? parsed.tracks.filter(track=>track.type === 'audio') : [];
-}
-
-function start(data){
-    stop()
-
-    const torrentServerUrl = Torserver.url();
-    const lampacProbe = data && data.lampac_gst_probe;
-    const lampacProbeUrl = data && data.lampac_gst_probe_url;
-    const hasLampacProbe = Boolean(lampacProbe || lampacProbeUrl);
-
-    if(!isGst(data) || data.voiceovers || (!torrentServerUrl && !hasLampacProbe)) return
-
-    let id = typeof data.lampac_gst_file_index === 'number'
-        ? data.lampac_gst_file_index
-        : SubsTorserver.fileIndex(data);
-
-    if(id < 0 && !hasLampacProbe) return
-
-    let mine     = session
-    let embedded = null
-    let external = null
-
-    // Дорожки файла и внешние дорожки собираются независимо; меню открывается после обоих ответов.
-    let ready = ()=>{
-        if(mine !== session || embedded === null || external === null) return
-
-        show(data, embedded, external, mine)
-    }
-
-    if(lampacProbe){
-        embedded = probeAudioTracks(lampacProbe);
-    }
-    else if(lampacProbeUrl){
-        probe_net.timeout(60000)
-        probe_net.silent(lampacProbeUrl, (json)=>{
-            if(mine !== session) return
-
-            embedded = probeAudioTracks(json)
-            ready()
-        }, ()=>{
-            if(mine !== session) return
-
-            embedded = []
-            ready()
-        }, false, {dataType: 'json'})
-    }
-    else if(torrentServerUrl){
-        probe_net.timeout(60000)
-        probe_net.silent(torrentServerUrl + '/gst/' + encodeURIComponent(data.torrent_hash) + '/probe?index=' + id, (json)=>{
-            if(mine !== session) return
-
-            embedded = probeAudioTracks(json)
-            ready()
-        }, ()=>{
-            if(mine !== session) return
-
-            embedded = []
-            ready()
-        }, false, {dataType: 'json'})
-    }
-    else{
-        embedded = []
-    }
-
-    // Lampac's embedded probe describes the selected file's own tracks.
-    // Do not wait for TorrServer's optional external-audio API before showing them.
-    if(!hasLampacProbe && torrentServerUrl && id >= 0){
-        audio_net.timeout(20000)
-        audio_net.silent(torrentServerUrl + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
-            if(mine !== session) return
-
-            external = Array.isArray(json) ? json.filter(Boolean) : []
-            ready()
-        }, ()=>{
-            // Старый TorrServer без /audio: остаются встроенные дорожки файла.
-            if(mine !== session) return
-
-            external = []
-            ready()
-        }, false, {dataType: 'json'})
-    }
-    else{
-        external = []
-        ready()
-    }
-
-    if(lampacProbe){
-        ready()
-    }
-}`;
-      const count = code.split(originalStart).length - 1;
-      if (count !== 1) {
-        throw new Error("The upstream Lampa GStreamer start() handler changed; review the Lampac audio-probe bridge");
-      }
-      code = code.replace(originalStart, patchedStart);
-      gstAudioTracksPatched =
-        code.includes("data.lampac_gst_probe") &&
-        code.includes("data.lampac_gst_probe_url") &&
-        code.includes("(data.torrent_hash || data.lampac_gst_probe_url)") &&
-        code.includes("!hasLampacProbe && torrentServerUrl") &&
-        code.includes("typeof tr.index === 'number' ? tr.index : index");
-      if (!gstAudioTracksPatched) {
-        throw new Error("The Lampa in-player GStreamer audio compatibility transform was incomplete");
-      }
-      return { code, map: null };
+      gstAudioTracksPatched = true;
     }
 
     if (sourceId === playerSourcePath) {
-      // Lampa defaults Android devices to Android.openPlayer(), not to the final
-      // fallback branch below. Route this actual default branch through our host bridge.
-      // Make the Lampa per-content player selector authoritative on Android.
-      // A stale runas/data.launch_player value must not silently send playback to WebView.
-      const originalPlayerPreference = `    if(data.launch_player) launch_player = data.launch_player
-
-`;
-      const patchedPlayerPreference = `    if(data.launch_player) launch_player = data.launch_player
-
-    const configuredPlayer = Storage.field(player_need);
-    if (Platform.is('android') && (configuredPlayer === 'android' || configuredPlayer === 'lampa' || configuredPlayer === 'inner')) {
-        launch_player = configuredPlayer;
-        console.log('[Project Kino] player selector', player_need, configuredPlayer);
-    }
-
-`;
-      if (code.split(originalPlayerPreference).length !== 2) {
-        throw new Error("The Lampa player preference block changed; review Android player routing");
+      const required = [
+        "const configuredPlayer = Storage.field(player_need)",
+        "AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))",
+        "entry.sourceIndex === sourceCurrentIndex",
+        "externalData.currentIndex = selectedIndex",
+        "playlistDeferred: true",
+        "data.playlist = externalData.playlist"
+      ];
+      const missing = required.filter(marker => !code.includes(marker));
+      if (missing.length) {
+        throw new Error("Lampa Android player source fixes are missing: " + missing.join(", "));
       }
-      code = code.replace(originalPlayerPreference, patchedPlayerPreference);
-
-      const upstreamAndroidLaunch = `            Android.openPlayer(data.url, data)
-
-            listener.send('external',data)`;
-      const externalAndroidLaunch = `            const dataPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
-            const playerPlaylist = window.Lampa && window.Lampa.PlayerPlaylist &&
-                typeof window.Lampa.PlayerPlaylist.get === 'function'
-                ? window.Lampa.PlayerPlaylist.get()
-                : [];
-            // data.playlist URLs have already passed through Torserver.toPlayUrl()
-            // in upstream Android.start(); PlayerPlaylist still has provider URLs.
-            const currentUrl = data.url;
-            const matchesCurrentEpisode = item => {
-                if (!item) return false;
-                if (item.id != null && data.id != null &&
-                    String(item.id) === String(data.id)) return true;
-                if (item.path && data.path && item.path === data.path) return true;
-                if (typeof item.url === 'string' &&
-                    (item.url === currentUrl || Torserver.toPlayUrl(item.url) === currentUrl)) return true;
-                return item.episode != null && data.episode != null &&
-                    String(item.episode) === String(data.episode) &&
-                    String(item.season || '') === String(data.season || '');
-            };
-            const dataHasCurrent = dataPlaylist.some(matchesCurrentEpisode);
-            const playerHasCurrent = Array.isArray(playerPlaylist) &&
-                playerPlaylist.length > 1 && playerPlaylist.some(matchesCurrentEpisode);
-            // Never append the current episode to an unrelated, stale playlist.
-            const sourcePlaylist = dataPlaylist.length > 1 && dataHasCurrent
-                ? dataPlaylist
-                : playerHasCurrent
-                    ? playerPlaylist
-                    : dataHasCurrent
-                        ? dataPlaylist
-                        : [];
-
-            // Some Lampa providers expose deferred episode URLs as functions.
-            // They cannot be serialized into Android's native queue contract. Still
-            // honor the selected Android player for the current, already-resolved item;
-            // the native bridge will show the system chooser and mark this as one episode.
-            if (sourcePlaylist.some(item => item && typeof item.url === 'function')) {
-                const externalData = Object.assign({}, data, {
-                    url: currentUrl,
-                    playlist: [],
-                    currentIndex: 0,
-                    playlistDeferred: true
-                });
-                window.__lampaAndroidExternalPlaybackData = externalData;
-                if (typeof AndroidJS !== 'undefined' &&
-                    typeof AndroidJS.openExternalPlayer === 'function' &&
-                    AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
-                    data.url = externalData.url;
-                    listener.send('external', externalData);
-                } else {
-                    window.__lampaAndroidExternalPlaybackData = null;
-                    launchInner();
-                }
-                if (data.launch_player) delete data.launch_player;
-                return;
-            }
-
-            const sourceUsesResolvedUrls = sourcePlaylist === dataPlaylist;
-            const sourceCurrentIndex = sourcePlaylist.findIndex(matchesCurrentEpisode);
-            const preparedPlaylist = sourcePlaylist.map((item, sourceIndex) => {
-                if (!item || typeof item.url !== 'string') return null;
-                const url = sourceUsesResolvedUrls ? item.url : Torserver.toPlayUrl(item.url);
-                if (typeof url !== 'string' || !url) return null;
-                return { item, sourceIndex, url };
-            }).filter(Boolean);
-
-            const externalData = Object.assign({}, data);
-            externalData.url = currentUrl;
-            externalData.playlist = preparedPlaylist.map(entry =>
-                Object.assign({}, entry.item, { url: entry.url })
-            );
-            let selectedIndex = preparedPlaylist.findIndex(
-                entry => entry.sourceIndex === sourceCurrentIndex
-            );
-            if (selectedIndex < 0) {
-                selectedIndex = externalData.playlist.findIndex(item => item.url === externalData.url);
-            }
-            if (selectedIndex < 0) {
-                externalData.playlist.push(Object.assign({}, data, { url: externalData.url }));
-                selectedIndex = externalData.playlist.length - 1;
-            }
-            externalData.currentIndex = selectedIndex;
-            const selectedItem = externalData.playlist[selectedIndex];
-            if ((!externalData.timeline ||
-                !(Number(externalData.timeline.time) > 0 || Number(externalData.timeline.percent) > 0)) &&
-                selectedItem && selectedItem.timeline) {
-                externalData.timeline = Object.assign({}, selectedItem.timeline);
-            }
-
-            // Keep original JS objects/callbacks in WebView; Android receives only serializable metadata.
-            window.__lampaAndroidExternalPlaybackData = externalData;
-            if (typeof AndroidJS === 'undefined' ||
-                typeof AndroidJS.openExternalPlayer !== 'function' ||
-                !AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))) {
-                window.__lampaAndroidExternalPlaybackData = null;
-                launchInner();
-                return;
-            }
-            data.url = externalData.url;
-            data.playlist = externalData.playlist;
-            listener.send('external', externalData)`;
-      const androidLaunchOccurrences = code.split(upstreamAndroidLaunch).length - 1;
-      if (androidLaunchOccurrences !== 1) {
-        throw new Error(
-          "The upstream Lampa Android player branch changed; review the native episode-queue handoff"
-        );
-      }
-      code = code.replace(upstreamAndroidLaunch, externalAndroidLaunch);
-      androidExternalHandoffPatched =
-        code.includes("const configuredPlayer = Storage.field(player_need)") &&
-        code.includes("launch_player = configuredPlayer") &&
-        code.includes("AndroidJS.openExternalPlayer(externalData.url, JSON.stringify(externalData))") &&
-        code.includes("entry.sourceIndex === sourceCurrentIndex") &&
-        code.includes("externalData.currentIndex = selectedIndex") &&
-        code.includes("playlistDeferred: true") &&
-        code.includes("playlist: []");
-
-      // Preserve upstream Lampa fallback: selecting "Встроенный" must
-      // always run the original HTML5 player and its native episode controls.
-      return { code, map: null };
+      androidExternalHandoffPatched = true;
     }
 
     return null;

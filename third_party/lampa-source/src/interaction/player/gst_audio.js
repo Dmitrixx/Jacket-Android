@@ -44,7 +44,8 @@ function isActive(){
 }
 
 function isGst(data){
-    return Boolean(data && data.torrent_hash && String(data.url || '').indexOf('/gst/') >= 0)
+    return Boolean(data && (data.torrent_hash || data.lampac_gst_probe_url) &&
+        String(data.url || '').indexOf('/gst/') >= 0)
 }
 
 function currentAudio(url){
@@ -147,7 +148,7 @@ function externalItem(track){
  */
 function show(data, embedded, external, mine){
     let items = embedded.map((tr, index)=>({
-        audio: index,
+        audio: typeof tr.index === 'number' ? tr.index : index,
         fields: {
             language: tr.lang ? languageName(tr.lang, Lang.translate, '') : '',
             label: trackLabel(tr)
@@ -194,60 +195,118 @@ function show(data, embedded, external, mine){
     Panel.setTracks(tracks)
 }
 
+function probeAudioTracks(json){
+    const probe = json && (json.probe || json);
+    const rawTracks = probe && (probe.tracks || probe.Tracks);
+
+    if(Array.isArray(rawTracks)){
+        return rawTracks.filter(track=>{
+            const type = String(track.type || track.Type || '').toLowerCase();
+            return type === 'audio';
+        }).map(track=>({
+            type: 'audio',
+            index: typeof track.index === 'number'
+                ? track.index
+                : typeof track.Index === 'number' ? track.Index : null,
+            lang: track.language || track.Language || '',
+            title: track.title || track.Title || '',
+            channels: track.channels || track.Channels || 0,
+            rate: track.rate || track.Rate || 0,
+            codec: track.codec || track.Codec || track.capsName || track.CapsName || ''
+        }));
+    }
+
+    const parsed = parseGst(probe);
+    return parsed ? parsed.tracks.filter(track=>track.type === 'audio') : [];
+}
+
 function start(data){
     stop()
 
-    if(!isGst(data) || data.voiceovers || !Torserver.url()) return
+    const torrentServerUrl = Torserver.url();
+    const lampacProbe = data && data.lampac_gst_probe;
+    const lampacProbeUrl = data && data.lampac_gst_probe_url;
+    const hasLampacProbe = Boolean(lampacProbe || lampacProbeUrl);
 
-    let id = SubsTorserver.fileIndex(data)
+    if(!isGst(data) || data.voiceovers || (!torrentServerUrl && !hasLampacProbe)) return
 
-    if(id < 0) return
+    let id = typeof data.lampac_gst_file_index === 'number'
+        ? data.lampac_gst_file_index
+        : SubsTorserver.fileIndex(data);
+
+    if(id < 0 && !hasLampacProbe) return
 
     let mine     = session
     let embedded = null
     let external = null
 
-    // дорожки файла и внешние приходят отдельными запросами: показываем, когда есть оба ответа
+    // Дорожки файла и внешние дорожки собираются независимо; меню открывается после обоих ответов.
     let ready = ()=>{
         if(mine !== session || embedded === null || external === null) return
 
         show(data, embedded, external, mine)
     }
 
-    probe_net.timeout(60000)
+    if(lampacProbe){
+        embedded = probeAudioTracks(lampacProbe);
+    }
+    else if(lampacProbeUrl){
+        probe_net.timeout(60000)
+        probe_net.silent(lampacProbeUrl, (json)=>{
+            if(mine !== session) return
 
-    probe_net.silent(Torserver.url() + '/gst/' + encodeURIComponent(data.torrent_hash) + '/probe?index=' + id, (json)=>{
-        if(mine !== session) return
+            embedded = probeAudioTracks(json)
+            ready()
+        }, ()=>{
+            if(mine !== session) return
 
-        let probe = parseGst(json)
+            embedded = []
+            ready()
+        }, false, {dataType: 'json'})
+    }
+    else if(torrentServerUrl){
+        probe_net.timeout(60000)
+        probe_net.silent(torrentServerUrl + '/gst/' + encodeURIComponent(data.torrent_hash) + '/probe?index=' + id, (json)=>{
+            if(mine !== session) return
 
-        embedded = probe ? probe.tracks.filter(tr=>tr.type == 'audio') : []
+            embedded = probeAudioTracks(json)
+            ready()
+        }, ()=>{
+            if(mine !== session) return
 
-        ready()
-    }, ()=>{
-        if(mine !== session) return
-
+            embedded = []
+            ready()
+        }, false, {dataType: 'json'})
+    }
+    else{
         embedded = []
+    }
 
-        ready()
-    }, false, {dataType: 'json'})
+    // Lampac's embedded probe describes the selected file's own tracks.
+    // Do not wait for TorrServer's optional external-audio API before showing them.
+    if(!hasLampacProbe && torrentServerUrl && id >= 0){
+        audio_net.timeout(20000)
+        audio_net.silent(torrentServerUrl + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
+            if(mine !== session) return
 
-    audio_net.timeout(20000)
+            external = Array.isArray(json) ? json.filter(Boolean) : []
+            ready()
+        }, ()=>{
+            // Старый TorrServer без /audio: остаются встроенные дорожки файла.
+            if(mine !== session) return
 
-    audio_net.silent(Torserver.url() + '/audio/' + encodeURIComponent(data.torrent_hash) + '/' + id, (json)=>{
-        if(mine !== session) return
-
-        external = Array.isArray(json) ? json.filter(Boolean) : []
-
-        ready()
-    }, ()=>{
-        // старый TorrServer без /audio: остаются только дорожки файла
-        if(mine !== session) return
-
+            external = []
+            ready()
+        }, false, {dataType: 'json'})
+    }
+    else{
         external = []
-
         ready()
-    }, false, {dataType: 'json'})
+    }
+
+    if(lampacProbe){
+        ready()
+    }
 }
 
 export default {
