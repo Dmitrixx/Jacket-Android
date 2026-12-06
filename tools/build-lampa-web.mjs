@@ -224,17 +224,42 @@ if (!html.includes(appScriptTag)) {
 }
 const bootDiagnosticsScript = `<script>
 (function () {
-    function report(prefix, error, source, line, column) {
-        var message = prefix + ': ' + (error && error.message ? error.message : String(error || 'unknown'));
-        if (source) message += ' @ ' + source + ':' + (line || 0) + ':' + (column || 0);
-        if (error && error.stack) message += '\\n' + error.stack;
-        console.error('[LampaBoot] ' + message);
+    function describeTarget(target) {
+        if (!target || target === window) return '';
+        var details = [];
+        if (target.tagName) details.push(String(target.tagName).toLowerCase());
+        if (target.id) details.push('#' + target.id);
+        if (target.src) details.push('src=' + target.src);
+        if (target.href) details.push('href=' + target.href);
+        return details.join(' ');
+    }
+    function report(prefix, error, source, line, column, target) {
+        var details = [];
+        if (error && typeof error === 'object') {
+            if (error.name) details.push('name=' + error.name);
+            if (error.message) details.push('message=' + error.message);
+            if (error.stack) details.push('stack=' + String(error.stack).slice(0, 4000));
+        } else if (error !== undefined && error !== null) {
+            details.push('message=' + String(error));
+        }
+        var targetInfo = describeTarget(target);
+        if (targetInfo) details.push('target=' + targetInfo);
+        if (source) details.push('source=' + source + ':' + (line || 0) + ':' + (column || 0));
+        if (!details.length) details.push('exception details unavailable');
+        console.error('[LampaBoot] ' + prefix + ': ' + details.join(' | '));
     }
     window.addEventListener('error', function (event) {
-        report('window.error', event.error || event.message, event.filename, event.lineno, event.colno);
+        report(
+            'window.error',
+            event.error || event.message,
+            event.filename,
+            event.lineno,
+            event.colno,
+            event.target
+        );
     }, true);
     window.addEventListener('unhandledrejection', function (event) {
-        report('unhandledrejection', event.reason, '', 0, 0);
+        report('unhandledrejection', event.reason, '', 0, 0, null);
     });
 })();
 </script>`;
