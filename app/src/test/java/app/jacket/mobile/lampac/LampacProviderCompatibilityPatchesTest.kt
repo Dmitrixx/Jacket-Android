@@ -206,6 +206,28 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(patched.contains("RegexOptions.IgnoreCase"))
         assertFalse(patched.contains("changedMatch"))
         assertTrue(patched.contains("var flMatch"))
+        assertEquals(1, Regex("""\\bstring\\s+viewporti\\s*=""").findAll(patched).count())
+    }
+
+    @Test
+    fun replacesWholeViewportRegionWhenMirrorChangesFetchAndParserLayout() {
+        val alternateViewport = """
+            string html = await playerClient.Get(playerUrl, headers: playerHeaders);
+            if (html == null)
+                return null;
+            var metaOffset = html.IndexOf("viewporti", System.StringComparison.OrdinalIgnoreCase);
+            string viewporti = metaOffset < 0 ? null : html.Substring(metaOffset);
+        """.trimIndent()
+        val alternateSource = source(oldCall)
+            .replace(oldViewport, alternateViewport)
+            .replace("httpHydra.Get(playerUrl", "playerClient.Get(playerUrl")
+
+        val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(alternateSource)
+
+        assertTrue(patched.contains("viewporti = null"))
+        assertFalse(patched.contains("metaOffset"))
+        assertTrue(patched.contains("playerClient.Get(playerUrl"))
+        assertEquals(1, Regex("""\\bstring\\s+viewporti\\s*=""").findAll(patched).count())
     }
 
     @Test
