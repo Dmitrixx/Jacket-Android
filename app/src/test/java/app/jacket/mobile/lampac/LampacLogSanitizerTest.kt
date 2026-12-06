@@ -6,6 +6,16 @@ import org.junit.Test
 
 class LampacLogSanitizerTest {
     @Test
+    fun preservesBracketedWordsWhileStrippingAnsiCodes() {
+        assertEquals(
+            "[LampaBoot] window.error: unknown",
+            LampacLogSanitizer.sanitize("[LampaBoot] window.error: unknown")
+        )
+        assertEquals("red text", LampacLogSanitizer.sanitize("[31mred[0m text"))
+        assertEquals("red text", LampacLogSanitizer.sanitize("\u001B[31mred\u001B[0m text"))
+    }
+
+    @Test
     fun stripsAnsiEscapeSequencesAndBracketOnlyFragments() {
         val source = "\u001B[1;34m[\u001B[32m*\u001B[0m Debian [1;34m[0m"
         val sanitized = LampacLogSanitizer.sanitize(source)
