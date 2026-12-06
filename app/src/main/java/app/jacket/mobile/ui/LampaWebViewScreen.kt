@@ -61,6 +61,62 @@ private const val LAMPA_ORIGIN = "http://127.0.0.1:9118"
 private const val LAMPA_ASSET_PREFIX = "/app/"
 private val loggedMissingLampaAssets = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+// The refresh control is part of the Lampa document itself (not a Compose overlay).
+// A MutationObserver restores it if the SPA replaces the document body.
+private val LAMPA_REFRESH_BUTTON_SCRIPT = """
+    (function () {
+        var buttonId = 'jacket-lampa-refresh-button';
+
+        function installButton() {
+            if (!document.body) return;
+            var button = document.getElementById(buttonId);
+            if (!button) {
+                button = document.createElement('button');
+                button.id = buttonId;
+                button.type = 'button';
+                button.textContent = '↻';
+                button.title = 'Перезагрузить Lampa';
+                button.setAttribute('aria-label', 'Перезагрузить Lampa');
+                button.setAttribute('role', 'button');
+                button.tabIndex = 0;
+                button.style.cssText =
+                    'position:fixed;top:14px;right:14px;width:52px;height:52px;' +
+                    'z-index:2147483647;border-radius:50%;border:1px solid rgba(255,255,255,.3);' +
+                    'background:rgba(18,22,30,.92);color:#fff;box-shadow:0 3px 14px rgba(0,0,0,.55);' +
+                    'font:32px/1 sans-serif;padding:0;margin:0;display:flex;align-items:center;' +
+                    'justify-content:center;cursor:pointer;outline-offset:3px;';
+                button.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    window.location.reload();
+                });
+                button.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        button.click();
+                    }
+                });
+            }
+            if (button.parentNode !== document.body) {
+                document.body.appendChild(button);
+            }
+        }
+
+        installButton();
+        if (!window.__jacketLampaRefreshObserver && window.MutationObserver) {
+            window.__jacketLampaRefreshObserver = new MutationObserver(installButton);
+            window.__jacketLampaRefreshObserver.observe(
+                document.documentElement || document,
+                { childList: true, subtree: true }
+            );
+        }
+        document.addEventListener('DOMContentLoaded', installButton, { once: true });
+        window.addEventListener('load', installButton, { once: true });
+        window.setTimeout(installButton, 300);
+        window.setTimeout(installButton, 1200);
+    })();
+""".trimIndent()
+
 @Composable
 fun LampaWebViewScreen(
     modifier: Modifier = Modifier,
@@ -207,6 +263,7 @@ fun LampaWebViewScreen(
                     if (url != null && isLocalLampaOrigin(Uri.parse(url))) {
                         onBootStatus("Lampa: документ загружен, ожидается инициализация JavaScript")
                         LampacRuntimeState.appendLog("Lampa WebView: главный документ загружен; проверяем состояние загрузчика.")
+                        view?.evaluateJavascript(LAMPA_REFRESH_BUTTON_SCRIPT, null)
                         view?.evaluateJavascript(
                             "(function(){var s=document.querySelector('.lp-status');var p=document.querySelector('.lp-step');return JSON.stringify({appready:!!window.appready,prepared:!!window.prepared_app,step:p?p.textContent:'',status:s?s.textContent:'',welcome:!!document.querySelector('.welcome'),innerWidth:window.innerWidth,innerHeight:window.innerHeight,clientWidth:document.documentElement?document.documentElement.clientWidth:0,clientHeight:document.documentElement?document.documentElement.clientHeight:0,screenWidth:window.screen?window.screen.width:0,screenHeight:window.screen?window.screen.height:0,hasLampa:!!window.Lampa,hasListener:!!(window.Lampa&&window.Lampa.Listener),hasAndroidJS:!!window.AndroidJS,userAgent:(navigator.userAgent||'').slice(-100)});})()"
                         ) { snapshot ->
