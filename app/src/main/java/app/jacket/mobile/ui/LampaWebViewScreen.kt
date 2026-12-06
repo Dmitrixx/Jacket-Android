@@ -223,7 +223,7 @@ fun LampaWebViewScreen(
                                 readyView.evaluateJavascript(
                                     "Boolean(window.appready === true && window.prepared_app === true)"
                                 ) { result ->
-                                    if (result?.trim() == "true" || result?.trim() == "\\"true\\"") {
+                                    if (result?.trim() == "true") {
                                         onBootStatus("Lampa готова")
                                         LampacRuntimeState.appendLog(
                                             "Lampa WebView: JavaScript подтвердил appready=true и prepared_app=true."
