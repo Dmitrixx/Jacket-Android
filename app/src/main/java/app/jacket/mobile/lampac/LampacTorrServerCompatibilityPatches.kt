@@ -603,15 +603,22 @@ internal object LampacTorrServerCompatibilityPatches {
         val chmodIndex = linuxLines.indexOfFirst { isTorrServerCommand(it, "chmod") }
         if (chmodIndex < 0) return source
         val ifLinePattern = Regex("""^([ \t]*)if[ \t]*\([ \t]*\w+[ \t]*\)[ \t]*$""")
-        // A GStreamer fallback can contain its own nested "if (downloaded) {"
-        // before the actual chmod branch. Select the nearest unbraced condition;
-        // otherwise the nested fallback condition hides the real branch and
-        // leaves the expanded chmod/log statements outside the if body.
+        // Bind the condition to the chmod statement itself. The install
+        // method has other unbraced if-statements and a nested GStreamer
+        // fallback; selecting the nearest generic if can corrupt those blocks
+        // on the second (idempotence) pass.
+        fun nextNonBlankLine(from: Int): Int? =
+            (from until linuxLines.size).firstOrNull { linuxLines[it].isNotBlank() }
+
         val ifIndex = (0 until chmodIndex).lastOrNull { index ->
-            ifLinePattern.matches(linuxLines[index].trimEnd('\r')) &&
-                (index + 1 until linuxLines.size)
-                    .firstOrNull { linuxLines[it].isNotBlank() }
-                    ?.let { linuxLines[it].trim() != "{" } == true
+            if (!ifLinePattern.matches(linuxLines[index].trimEnd('\r'))) return@lastOrNull false
+            val first = nextNonBlankLine(index + 1) ?: return@lastOrNull false
+            val command = if (linuxLines[first].trim() == "{") {
+                nextNonBlankLine(first + 1)
+            } else {
+                first
+            } ?: return@lastOrNull false
+            isTorrServerCommand(linuxLines[command], "chmod")
         } ?: return source
         var elseIndex = (chmodIndex + 1 until linuxLines.size)
             .firstOrNull { linuxLines[it].trim() == "else" }
