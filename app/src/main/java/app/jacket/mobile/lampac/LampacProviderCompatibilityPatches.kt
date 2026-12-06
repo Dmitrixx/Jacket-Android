@@ -18,6 +18,8 @@ internal object LampacProviderCompatibilityPatches {
         "HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true)"
     private const val PATCHED_CALL =
         "HostStreamProxy(file, headers: streamHeaders, force_streamproxy: true, forceMd5: true)"
+    private const val ALADIN_PARSER_MARKER =
+        "// Jacket Android: viewporti and fileList parser are replaced as one scope"
 
     private const val ORIGINAL_VIEWPORT = """        var vpMatch = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']viewporti[""']\s+content=[""']([^""']+)[""']");
         if (!vpMatch.Success)
@@ -227,8 +229,12 @@ internal object LampacProviderCompatibilityPatches {
         attempt("HostStreamProxy") {
             replaceBlock(it, ORIGINAL_CALL, PATCHED_CALL, "HostStreamProxy")
         }
-        attempt("viewporti parser") { replaceViewportBlock(it) }
-        attempt("fileList parser") { replaceFileListBlock(it) }
+        attempt("viewporti/fileList parser") {
+            replaceCombinedAladinParser(it) ?: replaceViewportBlock(it)
+        }
+        attempt("fileList parser") {
+            if (it.contains(ALADIN_PARSER_MARKER)) it else replaceFileListBlock(it)
+        }
         attempt("fileList JSON decode") {
             replaceBlock(it, ORIGINAL_RAW_JSON, PATCHED_RAW_JSON, "fileList JSON decode")
         }
@@ -256,6 +262,68 @@ internal object LampacProviderCompatibilityPatches {
 
         val restored = if (lineEnding == "\n") patched else patched.replace("\n", lineEnding)
         return SourcePatchResult(restored, errors)
+    }
+
+    /**
+     * Replaces the complete HTML parsing region in one operation. The earlier
+     * independent replacements could leave a partially matched declaration in
+     * some mirrored Controller.cs versions: later code still referenced flMatch,
+     * although its declaration had been removed by the viewport fallback.
+     *
+     * The HTML fetch and actId declaration are stable boundaries in
+     * ResolveBnsiStream. Rebuilding the whole region guarantees viewporti and
+     * flMatch are declared together in the same method scope.
+     */
+    private fun replaceCombinedAladinParser(source: String): String? {
+        if (source.contains(ALADIN_PARSER_MARKER)) {
+            require(source.indexOf(ALADIN_PARSER_MARKER) == source.lastIndexOf(ALADIN_PARSER_MARKER)) {
+                "В исходнике Aladin несколько объединённых HTML-парсеров."
+            }
+            require(Regex("""(?m)^\\s*var\\s+flMatch\\s*=""").findAll(source).count() == 1) {
+                "В исправленном исходнике Aladin отсутствует единственное объявление flMatch."
+            }
+            return source
+        }
+
+        val fetchPattern = Regex(
+            """(?ms)^(?<indent>[ \\t]*)(?:var|string)\\s+(?<htmlVar>[A-Za-z_]\\w*)\\s*=\\s*await\\s+[^;]*?\\bGet\\s*(?:<[^;]+?>)?\\s*\\([^;]*?;"""
+        )
+        val fetches = fetchPattern.findAll(source).toList()
+        val candidate = fetches.lastOrNull { fetch ->
+            val afterFetch = fetch.range.last + 1
+            val viewportAt = source.indexOf("viewporti", afterFetch)
+            val fileListAt = source.indexOf("fileList", afterFetch)
+            val actIdAt = Regex("""(?m)^[ \\t]*(?:string|var)\\s+actId\\s*=\\s*null\\s*;""")
+                .find(source, afterFetch)?.range?.first ?: -1
+            viewportAt >= afterFetch && fileListAt > viewportAt && actIdAt > fileListAt
+        } ?: return null
+
+        val afterFetch = candidate.range.last + 1
+        val actIdMatch = Regex(
+            """(?m)^[ \\t]*(?:string|var)\\s+actId\\s*=\\s*null\\s*;"""
+        ).find(source, afterFetch) ?: return null
+        val oldRegion = source.substring(afterFetch, actIdMatch.range.first)
+        if (!oldRegion.contains("viewporti", ignoreCase = true) ||
+            !oldRegion.contains("fileList", ignoreCase = true)
+        ) return null
+
+        val indent = candidate.groups["indent"]?.value.orEmpty()
+        val htmlVar = candidate.groups["htmlVar"]?.value ?: "html"
+        val viewportParser = Regex("""\\bhtml\\b""").replace(PATCHED_VIEWPORT, htmlVar)
+        val fileListParser = Regex("""\\bhtml\\b""").replace(PATCHED_FILE_LIST, htmlVar)
+        val parser = buildString {
+            append(indent).append("if (string.IsNullOrEmpty(").append(htmlVar).append("))\\n")
+            append(indent).append("    return null;\\n")
+            append(indent).append(ALADIN_PARSER_MARKER).append('\\n')
+            listOf(viewportParser, fileListParser).forEachIndexed { index, block ->
+                if (index > 0) append('\\n')
+                block.lineSequence().forEach { line ->
+                    if (line.isNotEmpty()) append(indent).append(line.trimStart())
+                    append('\\n')
+                }
+            }
+        }
+        return source.replaceRange(afterFetch, actIdMatch.range.first, "\\n" + parser + "\\n")
     }
 
     private fun replaceViewportBlock(source: String): String {
