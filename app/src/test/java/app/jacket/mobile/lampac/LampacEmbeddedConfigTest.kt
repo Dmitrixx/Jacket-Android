@@ -433,6 +433,36 @@ class LampacEmbeddedConfigTest {
         assertEquals(setOf("Kinogo", "TorrServer"), LampacEmbeddedConfig.readEnabledModules(updated, modules))
     }
 
+    @Test
+    fun arm32ChromiumEnablesJitlessAndPreservesExistingJavascriptFlags() {
+        val config = JSONObject().put(
+            "chromium",
+            JSONObject().put(
+                "Args",
+                JSONArray(listOf("--disable-gpu", "--js-flags=--trace-opt"))
+            )
+        )
+
+        assertTrue(LampacEmbeddedConfig.ensureBrowserDefaults(config, enableArm32Jitless = true))
+        val args = config.getJSONObject("chromium").getJSONArray("Args").toStrings()
+        assertEquals(
+            listOf("--disable-gpu", "--js-flags=--trace-opt --jitless", "--no-sandbox"),
+            args
+        )
+        assertFalse(LampacEmbeddedConfig.ensureBrowserDefaults(config, enableArm32Jitless = true))
+    }
+
+    @Test
+    fun arm64ChromiumDoesNotForceJitless() {
+        val config = JSONObject(LampacEmbeddedConfig.buildJson())
+
+        assertFalse(LampacEmbeddedConfig.ensureBrowserDefaults(config, enableArm32Jitless = false))
+        assertFalse(
+            config.getJSONObject("chromium").getJSONArray("Args").toStrings()
+                .any { it.contains("--jitless") }
+        )
+    }
+
     private fun JSONArray.toStrings(): List<String> =
         (0 until length()).map { getString(it) }
 }
