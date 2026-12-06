@@ -121,15 +121,25 @@ class LampacTorrServerCompatibilityPatchesTest {
         val successIf = lines.indexOf("if (downloaded)")
         assertTrue("Linux download success condition must be present", successIf >= 0)
         assertEquals("{", lines[successIf + 1])
-        val chmod = lines.indexOfFirst { it.contains("Bash.Comand") && it.contains("chmod") }
-        val marker = lines.indexOf("File.WriteAllText(assetMarkerPath, desiredAssetMarker);")
-        val successLog = lines.indexOfFirst { it.contains("TorrServer binary downloaded: {Asset}") }
+        // The Windows branch contains the same marker and log text. Search
+        // from the Linux condition so these assertions inspect the Linux branch.
+        val chmod = (successIf + 1 until lines.size).firstOrNull {
+            lines[it].contains("Bash.Comand") && lines[it].contains("chmod")
+        } ?: -1
+        val marker = (chmod + 1 until lines.size).firstOrNull {
+            lines[it] == "File.WriteAllText(assetMarkerPath, desiredAssetMarker);"
+        } ?: -1
+        val successLog = (marker + 1 until lines.size).firstOrNull {
+            lines[it].contains("TorrServer binary downloaded: {Asset}")
+        } ?: -1
         val failureElse = (successLog + 1 until lines.size).firstOrNull { lines[it] == "else" } ?: -1
         assertTrue("chmod, marker and success log must remain inside the success branch",
             chmod > successIf && marker > chmod && successLog > marker && failureElse > successLog)
         assertEquals("}", lines[failureElse - 1])
         assertEquals("{", lines[failureElse + 1])
-        val failureLog = lines.indexOfFirst { it.contains("TorrServer binary download failed: {Asset}") }
+        val failureLog = (failureElse + 1 until lines.size).firstOrNull {
+            lines[it].contains("TorrServer binary download failed: {Asset}")
+        } ?: -1
         val cleanup = (failureElse + 1 until lines.size).firstOrNull {
             lines[it].contains("Bash.Comand") && lines[it].contains("rm -f")
         } ?: -1
