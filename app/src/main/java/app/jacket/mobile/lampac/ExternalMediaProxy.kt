@@ -23,6 +23,14 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** Distinguish downstream player disconnects from upstream Lampac/TorrServer failures. */
+internal fun externalMediaProxySocketFailure(relayStage: String): String =
+    if (relayStage.startsWith("передача", ignoreCase = true)) {
+        "плеер закрыл соединение"
+    } else {
+        "сокет разорван на стороне Lampac/TorrServer"
+    }
+
 /**
  * Local HTTP compatibility proxy for external Android media players.
  *
@@ -516,9 +524,7 @@ internal class ExternalMediaProxyServer(
                 is SocketTimeoutException -> "тайм-аут"
                 is ConnectException -> "соединение отклонено"
                 is UnknownHostException -> "ошибка DNS"
-                is SocketException ->
-                    if (relayStage == "передача данных внешнему плееру") "плеер закрыл соединение"
-                    else "сокет разорван на стороне Lampac/TorrServer"
+                is SocketException -> externalMediaProxySocketFailure(relayStage)
                 else -> error.javaClass.simpleName
             }
             val exceptionDetail = error.message
