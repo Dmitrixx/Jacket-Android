@@ -37,14 +37,62 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
     // successful empty search for 40 minutes; only a valid Results: [] is empty.
     private const val PIDTOR_EMPTY_RESULTS_OLD = """            if (root?.Results == null || root.Results.Length == 0)
                 return e.Success(new List<Torrent>());"""
-    private const val PIDTOR_EMPTY_RESULTS_NEW = """            if (root == null)
+    private const val PIDTOR_EMPTY_RESULTS_NEW = """            if (root == null || root.Results == null || root.Results.Length == 0)
             {
-                Serilog.Log.Warning("PidTor: JacRed returned no valid response; not caching it as an empty search.");
+                // Public JacRed mirrors occasionally return an empty/invalid response
+                // while one of their tracker backends is failing. Retry only known
+                // public mirrors; never forward a user's private API key to another host.
+                var publicHosts = new[] { "jac.black", "ru.jac.black", "jac.red", "jacred.stream", "ru.jacred.stream", "jr.maxvol.pro" };
+                if (Uri.TryCreate(init.redapi, UriKind.Absolute, out var primaryApiUri) &&
+                    publicHosts.Contains(primaryApiUri.Host, StringComparer.OrdinalIgnoreCase))
+                {
+                    var fallbackMirrors = new[]
+                    {
+                        new { Host = "jac.black", ApiKey = "" },
+                        new { Host = "jac.red", ApiKey = "" },
+                        new { Host = "jacred.stream", ApiKey = "pp" },
+                        new { Host = "jr.maxvol.pro", ApiKey = "" }
+                    };
+
+                    foreach (var mirror in fallbackMirrors)
+                    {
+                        if (string.Equals(primaryApiUri.Host, mirror.Host, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        var fallbackAddress = new UriBuilder(new Uri(uri))
+                        {
+                            Scheme = "https",
+                            Host = mirror.Host,
+                            Port = -1
+                        };
+                        var fallbackQuery = HttpUtility.ParseQueryString(fallbackAddress.Query);
+                        fallbackQuery["apikey"] = mirror.ApiKey;
+                        fallbackAddress.Query = fallbackQuery.ToString();
+
+                        var fallbackRoot = await Http.Get<RootObject>(
+                            fallbackAddress.Uri.ToString(), timeoutSeconds: 15, textJson: true);
+                        if (fallbackRoot?.Results != null)
+                            root = fallbackRoot;
+
+                        if (root?.Results?.Length > 0)
+                        {
+                            Serilog.Log.Information(
+                                "PidTor: JacRed fallback {Mirror} returned {ResultCount} releases for {Title}.",
+                                mirror.Host, root.Results.Length, title
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
+            if (root == null)
+            {
+                Serilog.Log.Warning("PidTor: JacRed returned no valid response; search is retryable.");
                 return e.Fail("jacred:response");
             }
             if (root.Results == null)
             {
-                Serilog.Log.Warning("PidTor: JacRed response has no Results array; not caching it as an empty search.");
+                Serilog.Log.Warning("PidTor: JacRed response has no Results array; search is retryable.");
                 return e.Fail("jacred:results");
             }
             if (root.Results.Length == 0)
