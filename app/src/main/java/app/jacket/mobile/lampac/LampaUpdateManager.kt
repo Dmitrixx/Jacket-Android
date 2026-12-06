@@ -369,6 +369,15 @@ internal object LampaWebAssetUpdater {
     private const val READ_TIMEOUT_MS = 90_000
     private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
     private val allowedHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+    @Volatile private var bundledFallbackActive = false
+
+    /** Switch this process to the APK-bundled web client after a broken standalone update. */
+    @Synchronized
+    fun activateBundledFallback(): Boolean {
+        if (bundledFallbackActive) return false
+        bundledFallbackActive = true
+        return true
+    }
 
     fun activeDirectory(context: Context): File? {
         val root = File(context.filesDir, "lampa-web")
@@ -413,12 +422,14 @@ internal object LampaWebAssetUpdater {
     }
 
     fun openAsset(context: Context, relativePath: String): java.io.InputStream? {
-        val active = activeDirectory(context)
-        if (active != null) {
-            val root = active.canonicalFile
-            val candidate = File(active, relativePath).canonicalFile
-            if (candidate.path.startsWith(root.path + File.separator) && candidate.isFile) {
-                return candidate.inputStream()
+        if (!bundledFallbackActive) {
+            val active = activeDirectory(context)
+            if (active != null) {
+                val root = active.canonicalFile
+                val candidate = File(active, relativePath).canonicalFile
+                if (candidate.path.startsWith(root.path + File.separator) && candidate.isFile) {
+                    return candidate.inputStream()
+                }
             }
         }
         return runCatching { context.assets.open("lampa/$relativePath") }.getOrNull()
