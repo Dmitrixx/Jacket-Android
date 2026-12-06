@@ -594,6 +594,30 @@ class LampacRuntimeService : Service() {
                 )
             }
 
+            // ModuleRepository.UpdateModules may replace PidTor/Controller.cs
+            // after the initial timeout/API patch. Reapply it against the actual
+            // synchronized source and restart once if it changed.
+            val postStartupPidTorPatch = withContext(Dispatchers.IO) {
+                LampacTorrentPlaybackCompatibilityPatches.applyPidTorAfterModuleSync(moduleDirectory)
+            }
+            when {
+                postStartupPidTorPatch.updatedFiles > 0 ->
+                    LampacRuntimeState.appendLog(
+                        "PidTor: после синхронизации модулей повторно применён патч JacRed; требуется перезапуск для компиляции."
+                    )
+                postStartupPidTorPatch.alreadyPatchedFiles > 0 ->
+                    LampacRuntimeState.appendLog(
+                        "PidTor: исходник после синхронизации уже содержит исправление JacRed."
+                    )
+                postStartupPidTorPatch.filesFound == 0 ->
+                    LampacRuntimeState.appendLog(
+                        "PidTor: после синхронизации не найден Controller.cs; исправление поиска не подтверждено."
+                    )
+            }
+            postStartupPidTorPatch.patchErrors.take(3).forEach { error ->
+                LampacRuntimeState.appendLog("PidTor: после обновления модулей патч не применён ($error).")
+            }
+
             // ModuleRepository.UpdateModules also replaces TorrServer/ModInit.cs.
             // Re-apply the ABI + release-marker patch after repository sync. The
             // marker makes the module discard a cached non-GStreamer binary when
@@ -618,6 +642,7 @@ class LampacRuntimeService : Service() {
             }
 
             val aladinSourceChanged = postStartupPatch.updatedFiles > 0
+            val pidTorSourceChanged = postStartupPidTorPatch.updatedFiles > 0
             val torrServerSourceChanged = postStartupTorrServerPatch.updatedFiles > 0
             val torrServerBinaryRemoved = postStartupTorrServerPatch.incompatibleBinaryRemoved
             if (torrServerBinaryRemoved) {
@@ -626,10 +651,15 @@ class LampacRuntimeService : Service() {
                         "удалён старый бинарник, будет загружена Android ARMv7-сборка и выполнен перезапуск."
                 )
             }
-            if (aladinSourceChanged || torrServerSourceChanged || torrServerSettingsRestored || torrServerBinaryRemoved) {
+            if (aladinSourceChanged || pidTorSourceChanged || torrServerSourceChanged || torrServerSettingsRestored || torrServerBinaryRemoved) {
                 if (aladinSourceChanged) {
                     LampacRuntimeState.appendLog(
                         "Aladin: исходник обновлён репозиторием; применяем исправление после компиляции."
+                    )
+                }
+                if (pidTorSourceChanged) {
+                    LampacRuntimeState.appendLog(
+                        "PidTor: исходник обновлён репозиторием; перезапускаем Core для применения исправления поиска."
                     )
                 }
                 if (torrServerSourceChanged) {
