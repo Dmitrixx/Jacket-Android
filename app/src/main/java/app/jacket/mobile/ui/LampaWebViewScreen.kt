@@ -215,6 +215,47 @@ fun LampaWebViewScreen(
                             }
                         }
 
+                        // Validate inline script bodies without executing them. This identifies
+                        // malformed JavaScript in a downloaded or bundled index.html, which
+                        // otherwise reports only "Unexpected token" at the document URL.
+                        view?.evaluateJavascript(
+                            """(function(){
+                                var errors = [];
+                                var scripts = document.querySelectorAll('script:not([src])');
+                                for (var i = 0; i < scripts.length; i++) {
+                                    var script = scripts[i];
+                                    var type = (script.getAttribute('type') || '').trim().toLowerCase();
+                                    if (type && type !== 'text/javascript' &&
+                                        type !== 'application/javascript' &&
+                                        type !== 'text/ecmascript' &&
+                                        type !== 'application/ecmascript') continue;
+                                    var source = script.textContent || '';
+                                    if (!source.trim()) continue;
+                                    try {
+                                        new Function(source);
+                                    } catch (error) {
+                                        errors.push({
+                                            index: i,
+                                            type: type || 'classic',
+                                            length: source.length,
+                                            name: error && error.name ? error.name : 'Error',
+                                            message: error && error.message ? error.message : String(error)
+                                        });
+                                    }
+                                }
+                                return JSON.stringify(errors);
+                            })()"""
+                        ) { result ->
+                            val inlineErrors = runCatching {
+                                org.json.JSONTokener(result.orEmpty()).nextValue() as? String
+                            }.getOrNull()
+                            if (!inlineErrors.isNullOrBlank() && inlineErrors != "[]") {
+                                LampacRuntimeState.appendLog(
+                                    "Lampa JS: ошибка синтаксиса во встроенном скрипте index.html: $inlineErrors"
+                                )
+                            }
+                        }
+
                         // Lampa sets both flags after its own UI bootstrap. Read
                         // them directly instead of relying on a bounded, rolling log.
                         val readyView = view
