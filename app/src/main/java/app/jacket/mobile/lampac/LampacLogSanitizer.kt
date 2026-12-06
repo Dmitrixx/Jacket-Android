@@ -14,7 +14,7 @@ internal object LampacLogSanitizer {
     // An optional ESC also matches ordinary labels such as [LampaBoot], deleting
     // their first two characters from runtime diagnostics.
     private val ansiControl = Regex(
-        """\\x1B\\[[0-?]*[ -/]*[@-~]|\\x9B[0-?]*[ -/]*[@-~]|\\[(?:\\??[0-9;]*)(?:[A-Za-z])"""
+        """\x1B\[[0-?]*[ -/]*[@-~]|\x9B[0-?]*[ -/]*[@-~]|\[(?:[0-9]{1,3}(?:;[0-9]{0,3})*|\?[0-9;]+)[A-Za-z]"""
     )
     private val bearerCredential = Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+""")
     private val cookieHeader = Regex("""(?i)\b(?:cookie|set-cookie)\s*:\s*[^\r\n]*""")
