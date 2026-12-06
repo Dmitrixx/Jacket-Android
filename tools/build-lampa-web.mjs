@@ -278,6 +278,27 @@ const bootDiagnosticsScript = `<script>
         if (source) details.push('source=' + source + ':' + (line || 0) + ':' + (column || 0));
         if (!details.length) details.push('exception details unavailable');
         console.error('[LampaBoot] ' + prefix + ': ' + details.join(' | '));
+
+        // A standalone Lampa web update can be complete but still contain a
+        // syntactically invalid inline script. Retry once with the APK bundle.
+        var syntaxFailure = (error && typeof error === 'object' && error.name === 'SyntaxError') ||
+            String(error || '').indexOf('SyntaxError') >= 0;
+        var localIndex = typeof source === 'string' &&
+            source.indexOf('http://127.0.0.1:9118/app/index.html') === 0;
+        if (syntaxFailure && localIndex && window.AndroidJS &&
+            typeof AndroidJS.useBundledLampaAssets === 'function') {
+            var fallbackActivated = false;
+            try {
+                fallbackActivated = AndroidJS.useBundledLampaAssets() === true;
+            } catch (fallbackError) {
+                console.warn('[LampaBoot] Could not activate bundled Lampa assets');
+            }
+            if (fallbackActivated) {
+                window.setTimeout(function () {
+                    window.location.replace('/app/index.html?bundled-fallback=1');
+                }, 0);
+            }
+        }
     }
     window.addEventListener('error', function (event) {
         report(
