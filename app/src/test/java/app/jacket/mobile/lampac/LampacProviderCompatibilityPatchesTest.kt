@@ -62,10 +62,10 @@ class LampacProviderCompatibilityPatchesTest {
             "    }",
             "    void Build() { $oldCall; }",
             "}"
-        ).joinToString("\\n")
+        ).joinToString("\n")
 
         val patched = LampacProviderCompatibilityPatches.patchAladinControllerSource(realisticSource)
-        val declarationCount = Regex("""(?m)^\\s*var\\s+flMatch\\s*=""").findAll(patched).count()
+        val declarationCount = Regex("""(?m)^\s*var\s+flMatch\s*=""").findAll(patched).count()
         val usePosition = patched.indexOf("flMatch.Groups[\"json\"]")
         val declarationPosition = patched.indexOf("var flMatch =")
 
@@ -74,7 +74,7 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(declarationPosition >= 0)
         assertTrue(usePosition > declarationPosition)
         assertFalse(patched.contains("var vpMatch"))
-        assertFalse(patched.contains("fileList\\\\s*=\\\\s*JSON\\\\.parse\\\\('"))
+        assertFalse(patched.contains("fileList\\s*=\\s*JSON\\.parse\\('"))
         assertEquals(
             patched,
             LampacProviderCompatibilityPatches.patchAladinControllerSource(patched)
