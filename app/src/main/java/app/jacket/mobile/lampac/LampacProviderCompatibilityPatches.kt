@@ -279,28 +279,28 @@ internal object LampacProviderCompatibilityPatches {
             require(source.indexOf(ALADIN_PARSER_MARKER) == source.lastIndexOf(ALADIN_PARSER_MARKER)) {
                 "В исходнике Aladin несколько объединённых HTML-парсеров."
             }
-            require(Regex("""(?m)^\\s*var\\s+flMatch\\s*=""").findAll(source).count() == 1) {
+            require(Regex("""(?m)^\s*var\s+flMatch\s*=""").findAll(source).count() == 1) {
                 "В исправленном исходнике Aladin отсутствует единственное объявление flMatch."
             }
             return source
         }
 
         val fetchPattern = Regex(
-            """(?ms)^(?<indent>[ \\t]*)(?:var|string)\\s+(?<htmlVar>[A-Za-z_]\\w*)\\s*=\\s*await\\s+[^;]*?\\bGet\\s*(?:<[^;]+?>)?\\s*\\([^;]*?;"""
+            """(?ms)^(?<indent>[ \t]*)(?:var|string)\s+(?<htmlVar>[A-Za-z_]\w*)\s*=\s*await\s+[^;]*?\bGet\s*(?:<[^;]+?>)?\s*\([^;]*?;"""
         )
         val fetches = fetchPattern.findAll(source).toList()
         val candidate = fetches.lastOrNull { fetch ->
             val afterFetch = fetch.range.last + 1
             val viewportAt = source.indexOf("viewporti", afterFetch)
             val fileListAt = source.indexOf("fileList", afterFetch)
-            val actIdAt = Regex("""(?m)^[ \\t]*(?:string|var)\\s+actId\\s*=\\s*null\\s*;""")
+            val actIdAt = Regex("""(?m)^[ \t]*(?:string|var)\s+actId\s*=\s*null\s*;""")
                 .find(source, afterFetch)?.range?.first ?: -1
             viewportAt >= afterFetch && fileListAt > viewportAt && actIdAt > fileListAt
         } ?: return null
 
         val afterFetch = candidate.range.last + 1
         val actIdMatch = Regex(
-            """(?m)^[ \\t]*(?:string|var)\\s+actId\\s*=\\s*null\\s*;"""
+            """(?m)^[ \t]*(?:string|var)\s+actId\s*=\s*null\s*;"""
         ).find(source, afterFetch) ?: return null
         val oldRegion = source.substring(afterFetch, actIdMatch.range.first)
         if (!oldRegion.contains("viewporti", ignoreCase = true) ||
@@ -309,21 +309,21 @@ internal object LampacProviderCompatibilityPatches {
 
         val indent = candidate.groups["indent"]?.value.orEmpty()
         val htmlVar = candidate.groups["htmlVar"]?.value ?: "html"
-        val viewportParser = Regex("""\\bhtml\\b""").replace(PATCHED_VIEWPORT, htmlVar)
-        val fileListParser = Regex("""\\bhtml\\b""").replace(PATCHED_FILE_LIST, htmlVar)
+        val viewportParser = Regex("""\bhtml\b""").replace(PATCHED_VIEWPORT, htmlVar)
+        val fileListParser = Regex("""\bhtml\b""").replace(PATCHED_FILE_LIST, htmlVar)
         val parser = buildString {
-            append(indent).append("if (string.IsNullOrEmpty(").append(htmlVar).append("))\\n")
-            append(indent).append("    return null;\\n")
-            append(indent).append(ALADIN_PARSER_MARKER).append('\\n')
+            append(indent).append("if (string.IsNullOrEmpty(").append(htmlVar).append("))\n")
+            append(indent).append("    return null;\n")
+            append(indent).append(ALADIN_PARSER_MARKER).append('\n')
             listOf(viewportParser, fileListParser).forEachIndexed { index, block ->
-                if (index > 0) append('\\n')
+                if (index > 0) append('\n')
                 block.lineSequence().forEach { line ->
                     if (line.isNotEmpty()) append(indent).append(line.trimStart())
-                    append('\\n')
+                    append('\n')
                 }
             }
         }
-        return source.replaceRange(afterFetch, actIdMatch.range.first, "\\n" + parser + "\\n")
+        return source.replaceRange(afterFetch, actIdMatch.range.first, "\n" + parser + "\n")
     }
 
     private fun replaceViewportBlock(source: String): String {
