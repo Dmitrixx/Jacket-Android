@@ -206,7 +206,7 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(patched.contains("RegexOptions.IgnoreCase"))
         assertFalse(patched.contains("changedMatch"))
         assertTrue(patched.contains("var flMatch"))
-        assertEquals(1, Regex("""\\bstring\\s+viewporti\\s*=""").findAll(patched).count())
+        assertEquals(1, Regex("""\bstring\s+viewporti\s*=""").findAll(patched).count())
     }
 
     @Test
@@ -227,7 +227,7 @@ class LampacProviderCompatibilityPatchesTest {
         assertTrue(patched.contains("viewporti = null"))
         assertFalse(patched.contains("metaOffset"))
         assertTrue(patched.contains("playerClient.Get(playerUrl"))
-        assertEquals(1, Regex("""\\bstring\\s+viewporti\\s*=""").findAll(patched).count())
+        assertEquals(1, Regex("""\bstring\s+viewporti\s*=""").findAll(patched).count())
     }
 
     @Test
