@@ -111,7 +111,9 @@ object LampacEmbeddedConfig {
         val modulesChanged = ensureFullModuleSet(config)
         val potokModuleChanged = ensurePotokEnabled(config)
         val listenerChanged = ensureLocalListener(config)
-        val browserChanged = ensureBrowserDefaults(config)
+        val arm32Runtime = LampacProotBootstrap.runtimeArchitecture() ==
+            LampacRuntimeArchitecture.ARM32
+        val browserChanged = ensureBrowserDefaults(config, enableArm32Jitless = arm32Runtime)
         val jacredChanged = ensureJacRedConfigured(config)
         val clientPluginsChanged = ensureDefaultClientPlugins(config)
         val customPluginsChanged = ensureDefaultCustomPlugins(config)
@@ -145,11 +147,14 @@ object LampacEmbeddedConfig {
         }
     }
 
-    internal fun ensureAndroidModules(config: JSONObject): Boolean {
+    internal fun ensureAndroidModules(
+        config: JSONObject,
+        enableArm32Jitless: Boolean = false
+    ): Boolean {
         val listenerChanged = ensureLocalListener(config)
         val modulesChanged = ensureFullModuleSet(config)
         val potokModuleChanged = ensurePotokEnabled(config)
-        val browserChanged = ensureBrowserDefaults(config)
+        val browserChanged = ensureBrowserDefaults(config, enableArm32Jitless)
         val jacredChanged = ensureJacRedConfigured(config)
         val clientPluginsChanged = ensureDefaultClientPlugins(config)
         val customPluginsChanged = ensureDefaultCustomPlugins(config)
@@ -488,7 +493,10 @@ object LampacEmbeddedConfig {
     }
 
     /** Enable upstream browser integrations by default but retain explicit user choices. */
-    internal fun ensureBrowserDefaults(config: JSONObject): Boolean {
+    internal fun ensureBrowserDefaults(
+        config: JSONObject,
+        enableArm32Jitless: Boolean = false
+    ): Boolean {
         var changed = false
         val chromium = config.optJSONObject("chromium") ?: JSONObject().also {
             config.put("chromium", it)
@@ -513,6 +521,23 @@ object LampacEmbeddedConfig {
         if ((0 until browserArgs.length()).none { browserArgs.optString(it) == "--no-sandbox" }) {
             browserArgs.put("--no-sandbox")
             changed = true
+        }
+
+        if (enableArm32Jitless) {
+            val jsFlagsIndex = (0 until browserArgs.length()).firstOrNull {
+                browserArgs.optString(it).startsWith("--js-flags=")
+            }
+            if (jsFlagsIndex == null) {
+                browserArgs.put("--js-flags=--jitless")
+                changed = true
+            } else {
+                val current = browserArgs.optString(jsFlagsIndex)
+                val flags = current.substringAfter("=", "").split(Regex("\\s+"))
+                if ("--jitless" !in flags) {
+                    browserArgs.put(jsFlagsIndex, current.trimEnd() + " --jitless")
+                    changed = true
+                }
+            }
         }
 
         val openstat = config.optJSONObject("openstat") ?: JSONObject().also {
@@ -569,7 +594,11 @@ object LampacEmbeddedConfig {
         }
         require(serverDirectory.isDirectory) { "Путь Lampac не является каталогом" }
         val target = File(serverDirectory, "init.conf")
-        writeConfigAtomically(target, buildJson())
+        val config = JSONObject(buildJson())
+        val arm32Runtime = LampacProotBootstrap.runtimeArchitecture() ==
+            LampacRuntimeArchitecture.ARM32
+        ensureBrowserDefaults(config, enableArm32Jitless = arm32Runtime)
+        writeConfigAtomically(target, config.toString(2))
         return target
     }
 
