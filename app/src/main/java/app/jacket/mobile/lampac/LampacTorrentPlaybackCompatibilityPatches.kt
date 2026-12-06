@@ -44,8 +44,7 @@ internal object LampacTorrentPlaybackCompatibilityPatches {
                 // public mirrors; never forward a user's private API key to another host.
                 var publicHosts = new[] { "jac.black", "ru.jac.black", "jac.red", "jacred.stream", "ru.jacred.stream", "jr.maxvol.pro" };
                 if (Uri.TryCreate(init.redapi, UriKind.Absolute, out var primaryApiUri) &&
-                    (publicHosts.Contains(primaryApiUri.Host, StringComparer.OrdinalIgnoreCase) ||
-                     (primaryApiUri.IsLoopback && primaryApiUri.Port == 9118)))
+                    publicHosts.Contains(primaryApiUri.Host, StringComparer.OrdinalIgnoreCase))
                 {
                     var fallbackMirrors = new[]
                     {
