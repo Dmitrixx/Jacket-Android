@@ -354,8 +354,7 @@ class LampacRuntimeService : Service() {
             torrentPlaybackPatch.onSuccess { report ->
                 if (report.pidTorFilesUpdated > 0 || report.torrServerFilesUpdated > 0) {
                     LampacRuntimeState.appendLog(
-                        "Торренты: увеличены тайм-ауты поиска JacRed, добавления в TorrServer, " +
-                            "получения статистики и HLS-манифеста."
+                        "Торренты: увеличены тайм-ауты JacRed/TorrServer; ошибки ответа JacRed больше не кешируются как пустой поиск."
                     )
                 } else if (report.pidTorFilesAlreadyPatched > 0 || report.torrServerFilesAlreadyPatched > 0) {
                     LampacRuntimeState.appendLog("Торренты: увеличенные тайм-ауты уже установлены.")
