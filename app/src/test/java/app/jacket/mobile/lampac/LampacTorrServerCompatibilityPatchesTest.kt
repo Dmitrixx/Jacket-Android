@@ -117,10 +117,24 @@ class LampacTorrServerCompatibilityPatchesTest {
     fun wrapsExpandedLinuxDownloadSuccessAndFailureStatementsInBraces() {
         val patched = LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(fullSource())
 
-        val branch = Regex(
-            """(?s)if \(downloaded\)[ \t]*\{\s*Bash\.Comand\([^;]*chmod[^;]*;\s*File\.WriteAllText\(assetMarkerPath, desiredAssetMarker\);\s*Log\.Information\([^;]*;\s*}\s*else[ \t]*\{\s*Log\.Error\([^;]*;\s*Bash\.Comand\([^;]*rm[^;]*;\s*}"""
-        )
-        assertTrue("Expanded Linux branches must be enclosed in braces", branch.containsMatchIn(patched))
+        val lines = patched.lines().map { it.trim() }
+        val successIf = lines.indexOf("if (downloaded)")
+        assertTrue("Linux download success condition must be present", successIf >= 0)
+        assertEquals("{", lines[successIf + 1])
+        val chmod = lines.indexOfFirst { it.contains("Bash.Comand") && it.contains("chmod") }
+        val marker = lines.indexOf("File.WriteAllText(assetMarkerPath, desiredAssetMarker);")
+        val successLog = lines.indexOfFirst { it.contains("TorrServer binary downloaded: {Asset}") }
+        val failureElse = lines.indexOf("else", successLog + 1)
+        assertTrue("chmod, marker and success log must remain inside the success branch",
+            chmod > successIf && marker > chmod && successLog > marker && failureElse > successLog)
+        assertEquals("}", lines[failureElse - 1])
+        assertEquals("{", lines[failureElse + 1])
+        val failureLog = lines.indexOfFirst { it.contains("TorrServer binary download failed: {Asset}") }
+        val cleanup = lines.indexOfFirst { it.contains("Bash.Comand") && it.contains("rm -f") && it !in lines.indices.take(chmod + 1) }
+        assertTrue("Failure log and cleanup must remain inside the else branch",
+            failureLog > failureElse && cleanup > failureLog)
+        assertTrue("Failure branch must be closed", lines.drop(cleanup + 1).takeWhile { it.isBlank() }.isEmpty() &&
+            lines.drop(cleanup + 1).firstOrNull { it.isNotBlank() } == "}")
         assertEquals(
             patched,
             LampacTorrServerCompatibilityPatches.patchTorrServerArchitectureSource(patched)
