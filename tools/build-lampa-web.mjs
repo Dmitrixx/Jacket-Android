@@ -227,10 +227,10 @@ function validateInlineJavaScript(html, sourceName) {
     "application/ecmascript"
   ]);
   let validated = 0;
-  const scriptPattern = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi;
+  const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
   for (const match of html.matchAll(scriptPattern)) {
     const attributes = match[1] || "";
-    const typeMatch = /\\btype\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i.exec(attributes);
+    const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
     const type = (typeMatch?.[1] || typeMatch?.[2] || typeMatch?.[3] || "").trim().toLowerCase();
     if (type && !classicTypes.has(type)) continue;
 
