@@ -104,12 +104,7 @@ class LampaUpdateManager(context: Context) {
     }.getOrNull() ?: "main32"
 
     private fun readLocalLampaBuild(): String {
-        val updateRoot = File(appContext.filesDir, "lampa-web")
-        val installed = if (LampaWebAssetUpdater.isBundledFallbackActive(updateRoot)) {
-            null
-        } else {
-            LampaWebAssetUpdater.activeDirectory(appContext)
-        }
+        val installed = LampaWebAssetUpdater.activeDirectory(appContext)
         val info = if (installed != null) File(installed, "build-info.json") else null
         val json = runCatching {
             if (info?.isFile == true) JSONObject(info.readText(Charsets.UTF_8))
@@ -374,32 +369,14 @@ internal object LampaWebAssetUpdater {
     private const val READ_TIMEOUT_MS = 90_000
     private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
     private val allowedHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
-    private const val BUNDLED_FALLBACK_MARKER = ".use-bundled-assets"
+    @Volatile private var bundledFallbackActive = false
 
-    /**
-     * Persist the emergency fallback across process death. A broken standalone
-     * bundle must not be selected again on the next app launch.
-     */
+    /** Switch this process to the APK-bundled web client after a broken standalone update. */
     @Synchronized
-    fun activateBundledFallback(updateRoot: File): Boolean {
-        val marker = File(updateRoot, BUNDLED_FALLBACK_MARKER)
-        if (marker.isFile) return false
-        if (!updateRoot.isDirectory && !updateRoot.mkdirs()) {
-            throw IOException("Не удалось сохранить аварийный режим ресурсов Lampa")
-        }
-        return marker.createNewFile()
-    }
-
-    fun isBundledFallbackActive(updateRoot: File): Boolean =
-        File(updateRoot, BUNDLED_FALLBACK_MARKER).isFile
-
-    /** Remove the fallback only after a new web bundle has been verified and activated. */
-    @Synchronized
-    fun clearBundledFallback(updateRoot: File) {
-        val marker = File(updateRoot, BUNDLED_FALLBACK_MARKER)
-        if (marker.exists() && !marker.delete()) {
-            throw IOException("Не удалось отключить аварийный режим встроенных ресурсов Lampa")
-        }
+    fun activateBundledFallback(): Boolean {
+        if (bundledFallbackActive) return false
+        bundledFallbackActive = true
+        return true
     }
 
     fun activeDirectory(context: Context): File? {
@@ -445,8 +422,7 @@ internal object LampaWebAssetUpdater {
     }
 
     fun openAsset(context: Context, relativePath: String): java.io.InputStream? {
-        val updateRoot = File(context.filesDir, "lampa-web")
-        if (!isBundledFallbackActive(updateRoot)) {
+        if (!bundledFallbackActive) {
             val active = activeDirectory(context)
             if (active != null) {
                 val root = active.canonicalFile
@@ -505,7 +481,6 @@ internal object LampaWebAssetUpdater {
                 if (!current.exists() && previous.exists()) previous.renameTo(current)
                 throw IOException("Не удалось активировать обновление Lampa")
             }
-            clearBundledFallback(updateRoot)
             archive.delete()
             onProgress(100, "Lampa обновлена до сборки ${update.displayVersion}")
         } catch (error: Exception) {

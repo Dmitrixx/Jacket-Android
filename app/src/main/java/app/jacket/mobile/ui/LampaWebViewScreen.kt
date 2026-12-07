@@ -49,6 +49,7 @@ import app.jacket.mobile.lampac.StreamAdManifestFilter
 import app.jacket.mobile.lampac.LampaWebAssetUpdater
 import app.jacket.mobile.lampac.LampacRuntimeState
 import app.jacket.mobile.lampac.routeExternalMediaUrl
+import java.io.File
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
