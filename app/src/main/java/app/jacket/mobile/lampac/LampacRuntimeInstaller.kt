@@ -311,42 +311,77 @@ private object LampacZipInstaller {
 
         try {
             ZipFile(archive).use { zip ->
-                val entries = zip.entries()
-                val all = ArrayList<ZipEntry>()
+                // Keep ZIP metadata bounded on Android TV devices. Retaining every ZipEntry
+                // in an ArrayList duplicates the archive central-directory metadata in the
+                // app heap and can terminate the UI process with OutOfMemoryError.
                 var totalBytes = 0L
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    all += entry
+                var archiveEntryCount = 0
+                var nestedCoreEntryName: String? = null
+                var rootCoreEntryFound = false
+                val metadataEntries = zip.entries()
+                while (metadataEntries.hasMoreElements()) {
+                    context.ensureActive()
+                    val entry = metadataEntries.nextElement()
+                    archiveEntryCount++
+                    require(archiveEntryCount <= MAX_FILES) {
+                        "Архив Lampac превышает ограничение распаковки"
+                    }
                     if (!entry.isDirectory) {
                         require(entry.size >= 0 && entry.size <= MAX_ENTRY_BYTES) {
                             "В архиве Lampac есть файл с недопустимым размером"
                         }
                         totalBytes = Math.addExact(totalBytes, entry.size)
-                    }
-                    require(all.size <= MAX_FILES && totalBytes <= MAX_UNCOMPRESSED_BYTES) {
-                        "Архив Lampac превышает ограничение распаковки"
+                        require(totalBytes <= MAX_UNCOMPRESSED_BYTES) {
+                            "Архив Lampac превышает ограничение распаковки"
+                        }
+                        if (entry.name.endsWith("/Core.dll") && nestedCoreEntryName == null) {
+                            nestedCoreEntryName = entry.name
+                        } else if (entry.name == "Core.dll") {
+                            rootCoreEntryFound = true
+                        }
                     }
                 }
 
-                val coreEntry = all.firstOrNull { !it.isDirectory && it.name.endsWith("/Core.dll") }
-                    ?: all.firstOrNull { !it.isDirectory && it.name == "Core.dll" }
+                val coreEntryName = nestedCoreEntryName
+                    ?: "Core.dll".takeIf { rootCoreEntryFound }
                     ?: throw IOException("В архиве Lampac не найден Core.dll")
-                val prefix = coreEntry.name.removeSuffix("Core.dll")
+                val prefix = coreEntryName.removeSuffix("Core.dll")
                 val requiredShared = prefix + "Shared.dll"
-                require(all.any { !it.isDirectory && it.name == requiredShared }) {
+                val requiredPlaywrightIndex = prefix + ".playwright/package/index.js"
+                val requiredPlaywrightCli = prefix + ".playwright/package/cli.js"
+                val requiredReferencesPrefix = prefix + "runtimes/references/"
+
+                // Verify required payload files with a second streaming pass. Do not
+                // materialize a collection of entries just to run any()/firstOrNull().
+                var hasShared = false
+                var hasReferences = false
+                var hasPlaywrightIndex = false
+                var hasPlaywrightCli = false
+                val validationEntries = zip.entries()
+                while (validationEntries.hasMoreElements()) {
+                    val entry = validationEntries.nextElement()
+                    if (!entry.isDirectory) {
+                        when (entry.name) {
+                            requiredShared -> hasShared = true
+                            requiredPlaywrightIndex -> hasPlaywrightIndex = true
+                            requiredPlaywrightCli -> hasPlaywrightCli = true
+                        }
+                        if (entry.name.startsWith(requiredReferencesPrefix)) {
+                            hasReferences = true
+                        }
+                    }
+                }
+                require(hasShared) {
                     "В архиве Lampac не найден Shared.dll рядом с Core.dll"
                 }
-                require(all.any { !it.isDirectory && it.name.startsWith(prefix + "runtimes/references/") }) {
+                require(hasReferences) {
                     "В архиве Lampac отсутствуют зависимости runtimes/references"
                 }
-                val requiredPlaywrightFiles = listOf(
-                    prefix + ".playwright/package/index.js",
-                    prefix + ".playwright/package/cli.js"
-                )
-                requiredPlaywrightFiles.forEach { required ->
-                    require(all.any { !it.isDirectory && it.name == required }) {
-                        "В полном архиве Lampac отсутствует файл Playwright: ${required.removePrefix(prefix)}"
-                    }
+                require(hasPlaywrightIndex) {
+                    "В полном архиве Lampac отсутствует файл Playwright: .playwright/package/index.js"
+                }
+                require(hasPlaywrightCli) {
+                    "В полном архиве Lampac отсутствует файл Playwright: .playwright/package/cli.js"
                 }
 
                 val freeSpace = StatFs(rootfs.absolutePath).availableBytes
@@ -357,11 +392,14 @@ private object LampacZipInstaller {
 
                 if (!stage.mkdirs()) throw IOException("Не удалось создать временный каталог Lampac")
                 var written = 0L
-                all.forEach { entry ->
+                val extractionEntries = zip.entries()
+                while (extractionEntries.hasMoreElements()) {
+                    context.ensureActive()
+                    val entry = extractionEntries.nextElement()
                     context.ensureActive()
                     // Strip the common application folder only where it actually
                     // prefixes the entry. Keep every other archive entry too.
-                    val safePath = lampacArchiveRelativePath(entry.name, prefix) ?: return@forEach
+                    val safePath = lampacArchiveRelativePath(entry.name, prefix) ?: continue
                     val output = File(stage, safePath)
                     val rootPath = stage.canonicalPath + File.separator
                     require(output.canonicalPath.startsWith(rootPath)) {

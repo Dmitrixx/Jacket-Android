@@ -243,26 +243,48 @@ fun LampaApp(onExit: () -> Unit) {
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        key(webAssetRevision) {
-            LampaWebViewScreen(
-                modifier = Modifier.fillMaxSize(),
-                onBack = onExit,
-                onOpenLampacSettings = { settingsVisible = true },
-                onOpenAdBlockSettings = { adBlockSettingsVisible = true },
-                onOpenByeDpi = { byeDpiSettingsVisible = true },
-                adminPanelNavigationRequest = adminPanelNavigationRequest,
-                onBootStatus = { status ->
-                    webBootStatus = status
-                    when {
-                        status.contains("загружается локальный интерфейс", ignoreCase = true) ||
-                            status.contains("повторная загрузка интерфейса", ignoreCase = true) ->
-                            webBootInterfaceRendered = false
-                        status.contains("готова", ignoreCase = true) ->
-                            webBootInterfaceRendered = true
-                    }
-                },
-                reloadRequest = webReloadRequest
-            )
+        if (busy) {
+            // Android 9 runs this device's system Chromium in the app process.
+            // Dispose the WebView while Debian/APT/.NET/Lampac are being installed
+            // so its JavaScript heap does not compete with the installer.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    runtime.message,
+                    modifier = Modifier.padding(top = 16.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.Medium
+                )
+                progress?.let { Text("$it%", color = Color.White) }
+            }
+        } else {
+            key(webAssetRevision) {
+                LampaWebViewScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    onBack = onExit,
+                    onOpenLampacSettings = { settingsVisible = true },
+                    onOpenAdBlockSettings = { adBlockSettingsVisible = true },
+                    onOpenByeDpi = { byeDpiSettingsVisible = true },
+                    adminPanelNavigationRequest = adminPanelNavigationRequest,
+                    onBootStatus = { status ->
+                        webBootStatus = status
+                        when {
+                            status.contains("загружается локальный интерфейс", ignoreCase = true) ||
+                                status.contains("повторная загрузка интерфейса", ignoreCase = true) ->
+                                webBootInterfaceRendered = false
+                            status.contains("готова", ignoreCase = true) ->
+                                webBootInterfaceRendered = true
+                        }
+                    },
+                    reloadRequest = webReloadRequest
+                )
+            }
         }
 
 
