@@ -10,9 +10,27 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicReference
 
 class ExternalMediaProxyTest {
+    @Test
+    fun workerPoolUsesDirectHandoffQueueOnAndroid9() {
+        val proxy = ExternalMediaProxyServer()
+        val executorField = ExternalMediaProxyServer::class.java
+            .getDeclaredField("executor")
+            .apply { isAccessible = true }
+
+        try {
+            assertTrue(proxy.start())
+            val executor = executorField.get(proxy) as? ThreadPoolExecutor
+            assertTrue("External media proxy must not use LinkedBlockingQueue", executor?.queue is SynchronousQueue<*>)
+        } finally {
+            proxy.stop()
+        }
+    }
+
     @Test
     fun classifiesBrokenPipeWhileWritingManifestAsPlayerDisconnect() {
         assertEquals(
