@@ -17,7 +17,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -77,12 +77,18 @@ internal class ExternalMediaProxyServer(
                 16
             )
 
+            // Android 9 on the projector crashes in LinkedBlockingQueue.poll()
+            // from a ThreadPoolExecutor worker (IllegalMonitorStateException in
+            // ReentrantLock.unlock). A zero-capacity SynchronousQueue uses direct
+            // hand-off instead of that lock-based queue. At saturation,
+            // CallerRunsPolicy applies back-pressure on the accept thread and
+            // keeps the number of active media connections bounded.
             val pool = ThreadPoolExecutor(
                 2,
                 8,
                 30L,
                 TimeUnit.SECONDS,
-                LinkedBlockingQueue<Runnable>(32),
+                SynchronousQueue<Runnable>(),
                 daemonThreadFactory("ExternalMediaProxy-Worker"),
                 ThreadPoolExecutor.CallerRunsPolicy()
             )
